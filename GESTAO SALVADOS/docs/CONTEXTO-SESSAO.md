@@ -474,3 +474,5 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - **CAUSA REAL (26/11 11:37, AnyDesk):** no Chrome da loja 2, janela de imprimir → Mais definições → **Escala "Personalizado" = 50** (fica gravada no Chrome).
   Por isso tudo saía pela metade e no meio do rolo. Trocado para **Padrão**; com ROLO 2 COLUNAS a prévia ficou com as 2 molduras de 50×25 lado a lado. Teste enviado à impressora.
   A tela "Teste e ajuste" agora avisa da Escala primeiro.
+- **Teste 11:48 (26/11):** tamanho certo (escala Padrão). Impressão ~2,5 mm deslocada para a esquerda: corta o "C" do nome e o SKU vertical; moldura da 1ª etiqueta
+  termina antes da borda. Provável faixa de liner exposto na lateral do rolo. Correção: "Teste e ajuste" do 50x25/2 nesse computador, Direita (+) = 2,5 mm.
