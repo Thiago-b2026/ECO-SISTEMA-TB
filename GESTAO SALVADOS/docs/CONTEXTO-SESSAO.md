@@ -476,3 +476,5 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   A tela "Teste e ajuste" agora avisa da Escala primeiro.
 - **Teste 11:48 (26/11):** tamanho certo (escala Padrão). Impressão ~2,5 mm deslocada para a esquerda: corta o "C" do nome e o SKU vertical; moldura da 1ª etiqueta
   termina antes da borda. Provável faixa de liner exposto na lateral do rolo. Correção: "Teste e ajuste" do 50x25/2 nesse computador, Direita (+) = 2,5 mm.
+- **11:55 (26/11, AnyDesk):** o ajuste do 50x25/2 no Chrome da loja 2 estava em 0 (não tinha ficado salvo). Colocado Direita = 2,5 mm (fica no navegador daquele computador);
+  prévia com escala Padrão e papel ROLO 2 COLUNAS; teste de molduras impresso. Aguardando a foto do resultado.
