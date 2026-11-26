@@ -478,3 +478,5 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   termina antes da borda. Provável faixa de liner exposto na lateral do rolo. Correção: "Teste e ajuste" do 50x25/2 nesse computador, Direita (+) = 2,5 mm.
 - **11:55 (26/11, AnyDesk):** o ajuste do 50x25/2 no Chrome da loja 2 estava em 0 (não tinha ficado salvo). Colocado Direita = 2,5 mm (fica no navegador daquele computador);
   prévia com escala Padrão e papel ROLO 2 COLUNAS; teste de molduras impresso. Aguardando a foto do resultado.
+- **RESOLVIDO (26/11):** usuário confirmou que a etiqueta da loja 2 saiu certa. Receita para impressora de rolo com 2 colunas: modelo 50x25/2; padrão da impressora
+  (Propriedades → Avançado → Padrões de impressão) = papel 103×25 (ROLO 2 COLUNAS); no Chrome, Escala = Padrão (não "Personalizado"); ajuste fino Direita = 2,5 mm.
