@@ -14,6 +14,7 @@ with catalogo (codigo, nome, sistema, sistema_nome, grupo_nome, ordem, perfis, a
   ('pdv.transferencias',   'Transferências',      'pdv', 'PDV Salvados', 'Estoque',     80,  array['admin','gerente','estoquista'],            'produtos'),
   ('pdv.mercado_livre',    'Mercado Livre',       'pdv', 'PDV Salvados', 'Estoque',     90,  array['admin','gerente','estoquista'],            null),
   ('pdv.pessoas',          'Pessoas',             'pdv', 'PDV Salvados', 'Cadastros',   100, array['admin'],                                   'pessoas'),
+  ('pdv.usuarios',         'Cadastro de usuário', 'pdv', 'PDV Salvados', 'Cadastros',   105, array['admin'],                                   'pessoas'),
   ('pdv.pagamentos',       'Formas de pagamento', 'pdv', 'PDV Salvados', 'Cadastros',   120, array['admin','gerente'],                         'cadastros_financeiros'),
   ('pdv.contas_bancarias', 'Contas bancárias',    'pdv', 'PDV Salvados', 'Cadastros',   130, array['admin','gerente'],                         'cadastros_financeiros'),
   ('pdv.plano_contas',     'Plano de contas',     'pdv', 'PDV Salvados', 'Cadastros',   140, array['admin','gerente'],                         'cadastros_financeiros'),

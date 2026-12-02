@@ -92,7 +92,8 @@ export const NAV: NavItem[] = [
   // CADASTRO DE PRODUTOS (Produtos é uma tela com abas: Cadastro, Mercadológico, Lotes, Etiquetas, Transferências)
   { to: "/produtos", label: "Produtos", icon: Package, roles: TODOS, fase: 1, grupo: "produtos", tela: "pdv.produtos", abas: ABAS_PRODUTOS },
   // CADASTRO DE USUÁRIOS (pessoas, login de acesso e permissões, empresas)
-  { to: "/pessoas", label: "Pessoas e usuários", icon: Contact, roles: ["admin"], fase: 1, grupo: "cadastros", modulo: "pessoas", tela: "pdv.pessoas" },
+  { to: "/pessoas", label: "Cadastro de pessoas", icon: Contact, roles: ["admin"], fase: 1, grupo: "cadastros", modulo: "pessoas", tela: "pdv.pessoas" },
+  { to: "/cadastro-usuarios", label: "Cadastro de usuário", icon: UserCog, roles: ["admin"], fase: 1, grupo: "cadastros", modulo: "pessoas", tela: "pdv.usuarios" },
   { to: "/lojas", label: "Empresas", icon: Building2, roles: ["admin"], fase: 0, grupo: "cadastros", tela: "pdv.lojas" },
 
   // FINANCEIRO

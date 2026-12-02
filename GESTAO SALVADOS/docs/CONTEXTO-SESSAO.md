@@ -503,3 +503,14 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   (mesmo nome ou código, mesma grade, soma a quantidade) e marca o que já existe na loja. Prévia com Novo / Já cadastrado / Erro; opção de somar
   a quantidade nos já cadastrados (`movimentar_estoque` entrada). Os novos entram pela `criar_produto` (mesmas travas do Produto avulso).
   Sem migration. Testado com dados simulados no navegador (modelo → preencher → prévia → importar).
+
+### 02/12/2026 — Cadastro de pessoas x Cadastro de usuário; planilha de produtos por letras
+- Grupo "Cadastro de usuários" do PDV agora tem DUAS telas com flag própria no editor de permissões:
+  **Cadastro de pessoas** (`pdv.pessoas`, /pessoas: clientes, fornecedores, funcionários) e
+  **Cadastro de usuário** (`pdv.usuarios`, /cadastro-usuarios: quem tem login). Migration 0037 APLICADA
+  (quem tinha Pessoas ganhou Cadastro de usuário com o mesmo valor; ações ver/editar/exportar).
+  Criar login e dar permissões continua só do admin. /usuarios e /pessoas?filtro=usuario abrem a tela nova.
+  A tela é a mesma (`src/components/pagina-pessoas.tsx`, prop `modo`).
+- Importar produtos por planilha: letras das colunas configuráveis como no lote (padrão do modelo A nome, B preço,
+  C qtd, D EAN, E grade, F custo, G categoria; primeira linha 2), prévia refeita ao trocar letra. Aba "Como preencher"
+  do modelo mostra a letra de cada coluna.

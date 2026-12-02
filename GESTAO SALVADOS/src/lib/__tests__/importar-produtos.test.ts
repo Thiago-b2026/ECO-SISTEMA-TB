@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLUNAS_MODELO, lerLinhasProdutos, mapearColunas, montarPrevia } from "@/lib/importar-produtos";
+import { COLUNAS_MODELO, MAPA_PADRAO, lerLinhasProdutos, mapearColunas, montarPrevia } from "@/lib/importar-produtos";
 
 const CAB = COLUNAS_MODELO.map((c) => c.titulo);
 
@@ -41,5 +41,19 @@ describe("importar cadastro de produtos por planilha", () => {
     expect(chaleira).toMatchObject({ situacao: "novo", quantidade: 5, juntadas: 1 });
     expect(previa.find((p) => p.titulo.startsWith("Sanduicheira"))).toMatchObject({ situacao: "existe", existente: { sku: "A100" } });
     expect(previa.find((p) => p.linha === 5)).toMatchObject({ situacao: "erro" });
+  });
+
+  it("lê pelas letras das colunas e pela primeira linha, como na importação do lote", () => {
+    const planilha = [
+      ["Relatório do fornecedor"],
+      ["Qtd", "Descrição", "Valor"],
+      [2, "Air Fryer 4L", "199,90"],
+    ];
+    const r = lerLinhasProdutos(planilha, { colunas: { ...MAPA_PADRAO.colunas, titulo: "B", preco: "c", quantidade: "A", codigo_barras: "", grade: "", custo: "", categoria: "" }, linhaInicial: 3 });
+    expect(r).toEqual([expect.objectContaining({ linha: 3, titulo: "Air Fryer 4L", preco: 199.9, quantidade: 2, grade: "A", erro: null })]);
+    // padrão do modelo: A nome, B preço, começa na linha 2
+    expect(lerLinhasProdutos([COLUNAS_MODELO.map((c) => c.titulo), ["Mixer", "49,90", "1"]], MAPA_PADRAO)[0]).toMatchObject({ titulo: "Mixer", preco: 49.9, quantidade: 1 });
+    expect(() => lerLinhasProdutos(planilha, { colunas: { ...MAPA_PADRAO.colunas, preco: "" }, linhaInicial: 2 })).toThrow(/Preço de venda/);
+    expect(() => lerLinhasProdutos(planilha, { colunas: { ...MAPA_PADRAO.colunas, titulo: "1" }, linhaInicial: 2 })).toThrow(/não é uma letra/);
   });
 });

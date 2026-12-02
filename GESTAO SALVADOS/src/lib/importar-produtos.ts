@@ -1,21 +1,42 @@
 // Cadastro de produtos em lote por planilha (tela Produtos → Cadastro).
 // O modelo tem as mesmas informações do "Produto avulso": nome, preço, quantidade, código de barras, grade, custo e categoria.
-import { lerNumero } from "@/lib/precificacao";
+import { colunaParaIndice, lerNumero } from "@/lib/precificacao";
 import { acharDuplicado, normalizarNome, unificarLinhas, type Comparavel } from "@/lib/duplicados";
 import type { Linha } from "@/lib/planilha";
 
 /** Colunas do modelo, na ordem. `chaves` = jeitos aceitos de escrever o título da coluna. */
 export const COLUNAS_MODELO = [
-  { campo: "titulo", titulo: "Nome do produto *", largura: 50, chaves: ["nome do produto", "nome", "produto", "descricao", "titulo"] },
-  { campo: "preco", titulo: "Preço de venda (R$) *", largura: 18, chaves: ["preco de venda r", "preco de venda", "preco", "valor", "preco venda"] },
-  { campo: "quantidade", titulo: "Quantidade", largura: 12, chaves: ["quantidade", "qtd", "qtde", "estoque"] },
-  { campo: "codigo_barras", titulo: "Código de barras", largura: 20, chaves: ["codigo de barras", "codigo barras", "ean", "gtin", "cod barras"] },
-  { campo: "grade", titulo: "Grade (A, B, C ou D)", largura: 18, chaves: ["grade a b c ou d", "grade", "condicao"] },
-  { campo: "custo", titulo: "Custo (R$)", largura: 12, chaves: ["custo r", "custo", "custo unitario"] },
-  { campo: "categoria", titulo: "Categoria", largura: 24, chaves: ["categoria"] },
+  { campo: "titulo", letra: "A", rotulo: "Nome do produto", titulo: "Nome do produto *", largura: 50, chaves: ["nome do produto", "nome", "produto", "descricao", "titulo"] },
+  { campo: "preco", letra: "B", rotulo: "Preço de venda", titulo: "Preço de venda (R$) *", largura: 18, chaves: ["preco de venda r", "preco de venda", "preco", "valor", "preco venda"] },
+  { campo: "quantidade", letra: "C", rotulo: "Quantidade", titulo: "Quantidade", largura: 12, chaves: ["quantidade", "qtd", "qtde", "estoque"] },
+  { campo: "codigo_barras", letra: "D", rotulo: "Cód. barras (EAN)", titulo: "Código de barras", largura: 20, chaves: ["codigo de barras", "codigo barras", "ean", "gtin", "cod barras"] },
+  { campo: "grade", letra: "E", rotulo: "Grade", titulo: "Grade (A, B, C ou D)", largura: 18, chaves: ["grade a b c ou d", "grade", "condicao"] },
+  { campo: "custo", letra: "F", rotulo: "Custo", titulo: "Custo (R$)", largura: 12, chaves: ["custo r", "custo", "custo unitario"] },
+  { campo: "categoria", letra: "G", rotulo: "Categoria", titulo: "Categoria", largura: 24, chaves: ["categoria"] },
 ] as const;
 
-type Campo = (typeof COLUNAS_MODELO)[number]["campo"];
+export type Campo = (typeof COLUNAS_MODELO)[number]["campo"];
+
+/** Em que coluna (letra) está cada informação e em que linha começam os produtos — igual à importação do lote. */
+export interface MapaColunas { colunas: Record<Campo, string>; linhaInicial: number }
+/** Padrão = planilha modelo do sistema (A nome, B preço, C quantidade, D código de barras, E grade, F custo, G categoria). */
+export const MAPA_PADRAO: MapaColunas = {
+  colunas: Object.fromEntries(COLUNAS_MODELO.map((c) => [c.campo, c.letra])) as Record<Campo, string>,
+  linhaInicial: 2,
+};
+
+/** Converte as letras em índices. Nome e preço são obrigatórios; o resto pode ficar em branco. */
+export function indicesDoMapa(mapa: MapaColunas): { inicio: number; indice: Record<Campo, number> } {
+  const indice = {} as Record<Campo, number>;
+  for (const c of COLUNAS_MODELO) {
+    const letra = (mapa.colunas[c.campo] ?? "").trim();
+    const i = letra ? colunaParaIndice(letra) : -1;
+    if (letra && i < 0) throw new Error(`Coluna "${letra}" de ${c.rotulo} não é uma letra de coluna válida (ex.: A, B, AA).`);
+    if (i < 0 && (c.campo === "titulo" || c.campo === "preco")) throw new Error(`Informe a coluna (letra) de ${c.rotulo}.`);
+    indice[c.campo] = i;
+  }
+  return { inicio: Math.max(1, Math.floor(mapa.linhaInicial) || 1) - 1, indice };
+}
 
 export interface LinhaImportada {
   /** número da linha na planilha (para a pessoa achar) */
@@ -56,9 +77,12 @@ export function mapearColunas(linhas: Linha[]): { inicio: number; indice: Record
   return { inicio: 0, indice };
 }
 
-/** Lê as linhas da planilha no formato do modelo. Linha em branco é ignorada; linha sem nome ou preço vira erro. */
-export function lerLinhasProdutos(linhas: Linha[]): LinhaImportada[] {
-  const { inicio, indice } = mapearColunas(linhas);
+/**
+ * Lê as linhas da planilha. Com `mapa`, usa as letras das colunas e a primeira linha informadas (como no lote);
+ * sem `mapa`, acha os títulos do modelo sozinho. Linha em branco é ignorada; linha sem nome ou preço vira erro.
+ */
+export function lerLinhasProdutos(linhas: Linha[], mapa?: MapaColunas): LinhaImportada[] {
+  const { inicio, indice } = mapa ? indicesDoMapa(mapa) : mapearColunas(linhas);
   const val = (l: Linha, c: Campo) => (indice[c] >= 0 ? l[indice[c]] : null);
   const out: LinhaImportada[] = [];
   for (let r = inicio; r < linhas.length; r++) {
@@ -131,28 +155,32 @@ export async function baixarModeloProdutos() {
   for (const col of ["B", "F"]) ws.getColumn(col).numFmt = "#,##0.00";
 
   const ins = wb.addWorksheet("Como preencher");
-  ins.columns = [{ width: 26 }, { width: 90 }];
-  const linhas: [string, string][] = [
-    ["Como preencher", ""],
-    ["", "Preencha a aba \"Produtos\": um produto por linha, a partir da linha 2. Não mude os títulos da linha 1."],
-    ["Nome do produto *", "Obrigatório. Ex.: Liquidificador Mondial Turbo 550W 220V"],
-    ["Preço de venda (R$) *", "Obrigatório. Ex.: 89,90"],
-    ["Quantidade", "Estoque inicial. Vazio = 0 (cadastra sem estoque)."],
-    ["Código de barras", "Opcional. Só números (EAN)."],
-    ["Grade (A, B, C ou D)", "Opcional. Vazio = A."],
-    ["Custo (R$)", "Opcional. Custo unitário."],
-    ["Categoria", "Opcional."],
-    ["", ""],
-    ["Repetidos", "O mesmo produto em duas linhas (mesmo nome ou código de barras, mesma grade) entra uma vez só, com a quantidade somada."],
-    ["Já cadastrado", "Produto que já existe na loja não é duplicado: a quantidade pode ser somada no estoque dele (você escolhe na prévia)."],
-    ["Exemplo", "Liquidificador Mondial Turbo 550W 220V | 89,90 | 3 | 7899882312345 | A | 45,00 | Eletroportáteis"],
+  ins.columns = [{ width: 10 }, { width: 26 }, { width: 90 }];
+  const linhas: [string, string, string][] = [
+    ["Como preencher", "", ""],
+    ["", "", "Preencha a aba \"Produtos\": um produto por linha, a partir da linha 2. Na tela de importação, as letras das colunas já vêm assim."],
+    ["Coluna", "Informação", "Como preencher"],
+    ["A", "Nome do produto *", "Obrigatório. Ex.: Liquidificador Mondial Turbo 550W 220V"],
+    ["B", "Preço de venda (R$) *", "Obrigatório. Ex.: 89,90"],
+    ["C", "Quantidade", "Estoque inicial. Vazio = 0 (cadastra sem estoque)."],
+    ["D", "Código de barras", "Opcional. Só números (EAN)."],
+    ["E", "Grade (A, B, C ou D)", "Opcional. Vazio = A."],
+    ["F", "Custo (R$)", "Opcional. Custo unitário."],
+    ["G", "Categoria", "Opcional."],
+    ["", "", ""],
+    ["", "Outra planilha", "Pode usar uma planilha sua: na tela de importação, troque a letra de cada coluna e a primeira linha com produto."],
+    ["", "Repetidos", "O mesmo produto em duas linhas (mesmo nome ou código de barras, mesma grade) entra uma vez só, com a quantidade somada."],
+    ["", "Já cadastrado", "Produto que já existe na loja não é duplicado: a quantidade pode ser somada no estoque dele (você escolhe na prévia)."],
+    ["", "Exemplo", "Liquidificador Mondial Turbo 550W 220V | 89,90 | 3 | 7899882312345 | A | 45,00 | Eletroportáteis"],
   ];
-  linhas.forEach(([a, b], i) => {
+  linhas.forEach(([x, y, z], i) => {
     const r = ins.getRow(i + 1);
-    r.values = [a, b];
+    r.values = [x, y, z];
     if (i === 0) r.font = { bold: true, size: 14 };
-    else r.getCell(1).font = { bold: true };
-    r.getCell(2).alignment = { wrapText: true, vertical: "top" };
+    else if (i === 2) r.font = { bold: true };
+    else { r.getCell(1).font = { bold: true }; r.getCell(2).font = { bold: true }; }
+    r.getCell(1).alignment = { horizontal: "center" };
+    r.getCell(3).alignment = { wrapText: true, vertical: "top" };
   });
 
   const buf = await wb.xlsx.writeBuffer();

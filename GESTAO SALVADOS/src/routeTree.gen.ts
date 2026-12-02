@@ -16,6 +16,7 @@ import { Route as FrenteRouteImport } from './routes/frente'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as NovaSenhaRouteImport } from './routes/nova-senha'
 import { Route as SemAcessoRouteImport } from './routes/sem-acesso'
+import { Route as AppCadastroUsuariosRouteImport } from './routes/_app.cadastro-usuarios'
 import { Route as AppCaixaRouteImport } from './routes/_app.caixa'
 import { Route as AppContaRouteImport } from './routes/_app.conta'
 import { Route as AppContasBancariasRouteImport } from './routes/_app.contas-bancarias'
@@ -71,6 +72,11 @@ const SemAcessoRoute = SemAcessoRouteImport.update({
   id: '/sem-acesso',
   path: '/sem-acesso',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppCadastroUsuariosRoute = AppCadastroUsuariosRouteImport.update({
+  id: '/cadastro-usuarios',
+  path: '/cadastro-usuarios',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppCaixaRoute = AppCaixaRouteImport.update({
   id: '/caixa',
@@ -185,6 +191,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/nova-senha': typeof NovaSenhaRoute
   '/sem-acesso': typeof SemAcessoRoute
+  '/cadastro-usuarios': typeof AppCadastroUsuariosRoute
   '/caixa': typeof AppCaixaRoute
   '/conta': typeof AppContaRoute
   '/contas-bancarias': typeof AppContasBancariasRoute
@@ -214,6 +221,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/nova-senha': typeof NovaSenhaRoute
   '/sem-acesso': typeof SemAcessoRoute
+  '/cadastro-usuarios': typeof AppCadastroUsuariosRoute
   '/caixa': typeof AppCaixaRoute
   '/conta': typeof AppContaRoute
   '/contas-bancarias': typeof AppContasBancariasRoute
@@ -245,6 +253,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/nova-senha': typeof NovaSenhaRoute
   '/sem-acesso': typeof SemAcessoRoute
+  '/_app/cadastro-usuarios': typeof AppCadastroUsuariosRoute
   '/_app/caixa': typeof AppCaixaRoute
   '/_app/conta': typeof AppContaRoute
   '/_app/contas-bancarias': typeof AppContasBancariasRoute
@@ -276,6 +285,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/nova-senha'
     | '/sem-acesso'
+    | '/cadastro-usuarios'
     | '/caixa'
     | '/conta'
     | '/contas-bancarias'
@@ -305,6 +315,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/nova-senha'
     | '/sem-acesso'
+    | '/cadastro-usuarios'
     | '/caixa'
     | '/conta'
     | '/contas-bancarias'
@@ -335,6 +346,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/nova-senha'
     | '/sem-acesso'
+    | '/_app/cadastro-usuarios'
     | '/_app/caixa'
     | '/_app/conta'
     | '/_app/contas-bancarias'
@@ -418,6 +430,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/sem-acesso'
       preLoaderRoute: typeof SemAcessoRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/cadastro-usuarios': {
+      id: '/_app/cadastro-usuarios'
+      path: '/cadastro-usuarios'
+      fullPath: '/cadastro-usuarios'
+      preLoaderRoute: typeof AppCadastroUsuariosRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/caixa': {
       id: '/_app/caixa'
@@ -570,6 +589,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppCadastroUsuariosRoute: typeof AppCadastroUsuariosRoute
   AppCaixaRoute: typeof AppCaixaRoute
   AppContaRoute: typeof AppContaRoute
   AppContasBancariasRoute: typeof AppContasBancariasRoute
@@ -594,6 +614,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppCadastroUsuariosRoute: AppCadastroUsuariosRoute,
   AppCaixaRoute: AppCaixaRoute,
   AppContaRoute: AppContaRoute,
   AppContasBancariasRoute: AppContasBancariasRoute,

@@ -29,7 +29,7 @@ describe("menu do PDV: DASHBOARD, PDV · FRENTE DE LOJA, CADASTRO DE PRODUTOS, C
     expect(itens("Dashboard")).toEqual(["Dashboard"]); // Relatórios virou aba dentro do Dashboard
     expect(itens("PDV · Frente de loja")).toEqual(["PDV", "Vendas e notas"]);
     expect(itens("Cadastro de produtos")).toEqual(["Produtos"]);
-    expect(itens("Cadastro de usuários")).toEqual(["Pessoas e usuários", "Empresas"]);
+    expect(itens("Cadastro de usuários")).toEqual(["Cadastro de pessoas", "Cadastro de usuário", "Empresas"]);
     expect(itens("Financeiro")).toEqual(["Financeiro", "Movimentações de caixa", "Formas e meios de pagamento", "Contas bancárias", "Plano de contas"]);
     expect(itens("CRM e WhatsApp")).toEqual(["CRM"]);
   });

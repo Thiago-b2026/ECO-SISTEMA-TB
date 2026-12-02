@@ -20,7 +20,9 @@ const SQL26 = readFileSync(resolve(process.cwd(), "supabase/migrations/202611130
 const SQL27 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261115000027_metas_telas.sql"), "utf8");
 // nomes novos dos grupos do PDV: Cadastro de produtos e Cadastro de usuários (0036)
 const SQL36 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261202000036_grupos_cadastro_produtos_usuarios.sql"), "utf8");
-const SQL = `${SQL17}\n${SQL18}\n${SQL23}\n${SQL24}\n${SQL25}\n${SQL26}\n${SQL27}\n${SQL36}`;
+// tela nova "Cadastro de usuário" (pdv.usuarios) separada de "Cadastro de pessoas" (0037)
+const SQL37 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261202000037_tela_cadastro_usuario.sql"), "utf8");
+const SQL = `${SQL17}\n${SQL18}\n${SQL23}\n${SQL24}\n${SQL25}\n${SQL26}\n${SQL27}\n${SQL36}\n${SQL37}`;
 const CONF18 = readFileSync(resolve(process.cwd(), "supabase/scripts/conferir_portal_antes.sql"), "utf8");
 const CONFERIR = readFileSync(resolve(process.cwd(), "supabase/scripts/conferir_telas_antes.sql"), "utf8");
 const CATALOGO = JSON.parse(readFileSync(resolve(process.cwd(), "../MEU SUPERVISOR/sistemas.json"), "utf8")) as { sistemas: { codigo?: string; nome: string }[] };
@@ -83,7 +85,7 @@ describe("3 níveis: sistema → grupo → tela", () => {
     expect(pdv("frente")).toEqual(["pdv.pdv", "pdv.vendas"]);
     expect(pdv("produtos")).toEqual(["pdv.produtos", "pdv.mercadologico", "pdv.lotes", "pdv.etiquetas", "pdv.transferencias", "pdv.mercado_livre"]);
     expect(pdv("financeiro")).toEqual(["pdv.financeiro", "pdv.caixa", "pdv.pagamentos", "pdv.contas_bancarias", "pdv.plano_contas"]);
-    expect(pdv("cadastros")).toEqual(["pdv.lojas", "pdv.pessoas", "pdv.login_acesso"]);
+    expect(pdv("cadastros")).toEqual(["pdv.lojas", "pdv.pessoas", "pdv.usuarios", "pdv.login_acesso"]);
     expect(pdv("crm")).toEqual(["pdv.crm"]);
     const rh = (g: string) => TELAS.filter((t) => t.sistema === "rh" && t.grupo === g && !t.somenteAdmin).map((t) => t.codigo);
     expect(rh("lancamentos")).toEqual(["rh.painel", "rh.historico"]);
@@ -160,7 +162,8 @@ describe("catálogo", () => {
   it("toda tela do front existe nas migrations e vice-versa, com sistema, grupo (após o regrupamento) e somente_admin iguais", () => {
     const doSql = [...SQL.matchAll(/^\s+\('([a-z_]+\.[a-z_]+)',\s+'[^']+',\s+'([a-z]+)',\s+'([a-z]+)',\s+'[^']+',\s+\d+,\s+(true|false)\)/gm)];
     expect(doSql.map((m) => m[1]).sort()).toEqual(TELAS.map((t) => t.codigo).sort());
-    const bloco = SQL18.slice(SQL18.indexOf("-- REGRUPAMENTO_PDV"), SQL18.indexOf("-- FIM_REGRUPAMENTO_PDV"));
+    const corte = (sql: string) => sql.slice(sql.indexOf("-- REGRUPAMENTO_PDV"), sql.indexOf("-- FIM_REGRUPAMENTO_PDV"));
+    const bloco = `${corte(SQL18)}\n${corte(SQL37)}`;
     const novoGrupo = new Map([...bloco.matchAll(/\('(pdv\.[a-z_]+)',\s+'([a-z]+)',\s+'([^']+)',\s+\d+\)/g)].map((m) => [m[1], { grupo: m[2], nome: m[3] }]));
     expect([...novoGrupo.keys()].sort()).toEqual(TELAS.filter((t) => t.sistema === "pdv").map((t) => t.codigo).sort());
     for (const m of doSql) {
@@ -185,7 +188,8 @@ ${bloco(SQL23)}
 ${bloco(SQL24)}
 ${bloco(SQL25)}
 ${bloco(SQL26)}
-${bloco(SQL27)}`;
+${bloco(SQL27)}
+${bloco(SQL37)}`;
     const mapa = new Map([...ta.matchAll(/\('([a-z_]+\.[a-z_]+)',\s+array\[([^\]]+)\]\)/g)].map((m) => [m[1], m[2].replace(/'/g, "").split(",")]));
     expect([...mapa.keys()].sort()).toEqual(TELAS.map((t) => t.codigo).sort());
     for (const m of SQL18.matchAll(/\('((?:pdv|rh)\.[a-z_]+)',\s+'([a-z_]+)',\s+(?:array|true|false)/g)) {

@@ -6,11 +6,13 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { lerPlanilha } from "@/lib/planilha";
-import { baixarModeloProdutos, lerLinhasProdutos, montarPrevia, type Existente, type ItemPrevia } from "@/lib/importar-produtos";
+import { COLUNAS_MODELO, MAPA_PADRAO, baixarModeloProdutos, lerLinhasProdutos, montarPrevia, type Campo, type Existente, type ItemPrevia } from "@/lib/importar-produtos";
+import type { Linha } from "@/lib/planilha";
 import { fmtBRL } from "@/lib/format";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
 const ROTULO: Record<ItemPrevia["situacao"], string> = { novo: "Novo", existe: "Já cadastrado", erro: "Erro" };
@@ -25,7 +27,9 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
 }) {
   const [existentes, setExistentes] = useState<Existente[]>([]);
   const [arquivo, setArquivo] = useState<string>("");
-  const [previa, setPrevia] = useState<ItemPrevia[] | null>(null);
+  const [brutas, setBrutas] = useState<Linha[] | null>(null);
+  const [colunas, setColunas] = useState<Record<Campo, string>>(MAPA_PADRAO.colunas);
+  const [linhaInicial, setLinhaInicial] = useState(String(MAPA_PADRAO.linhaInicial));
   const [somar, setSomar] = useState(true);
   const [rodando, setRodando] = useState(false);
   const [feitos, setFeitos] = useState(0);
@@ -44,14 +48,24 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
     setFim(null);
     setFalhas([]);
     try {
-      const linhas = lerLinhasProdutos(await lerPlanilha(f));
-      if (!linhas.length) return toast.error("A planilha está vazia. Use o modelo e preencha a partir da linha 2.");
-      setPrevia(montarPrevia(linhas, existentes));
+      setBrutas(await lerPlanilha(f));
     } catch (e) {
-      setPrevia(null);
+      setBrutas(null);
       toast.error((e as Error).message);
     }
   }
+
+  // Prévia refeita sempre que muda o arquivo, uma letra de coluna ou a primeira linha.
+  const { previa, erroMapa } = useMemo((): { previa: ItemPrevia[] | null; erroMapa: string | null } => {
+    if (!brutas) return { previa: null, erroMapa: null };
+    try {
+      const linhas = lerLinhasProdutos(brutas, { colunas, linhaInicial: Number(linhaInicial) || 1 });
+      if (!linhas.length) return { previa: null, erroMapa: "Nenhum produto a partir dessa linha. Confira a primeira linha com produto." };
+      return { previa: montarPrevia(linhas, existentes), erroMapa: null };
+    } catch (e) {
+      return { previa: null, erroMapa: (e as Error).message };
+    }
+  }, [brutas, colunas, linhaInicial, existentes]);
 
   const conta = useMemo(() => {
     const p = previa ?? [];
@@ -109,7 +123,8 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
         <div className="space-y-3">
           <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
             <li>Baixe a <b className="text-foreground">planilha modelo</b> e preencha um produto por linha (nome e preço são obrigatórios).</li>
-            <li>Escolha o arquivo preenchido (.xlsx ou .csv) e confira a prévia.</li>
+            <li>Escolha o arquivo preenchido (.xlsx ou .csv). As letras das colunas já vêm no padrão do modelo; se usar outra planilha, troque as letras.</li>
+            <li>Confira a prévia.</li>
             <li>Clique em <b className="text-foreground">Importar</b>.</li>
           </ol>
           <div className="flex flex-wrap items-center gap-2">
@@ -118,6 +133,32 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
               <Input type="file" accept=".xlsx,.csv" className="max-w-72" disabled={rodando} onChange={(e) => ler(e.target.files?.[0])} />
             </label>
           </div>
+
+          <div className="space-y-2 rounded-lg border p-3">
+            <div className="text-sm font-medium">Colunas da planilha (letra de cada informação)</div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {COLUNAS_MODELO.map((c) => (
+                <div key={c.campo}>
+                  <Label className="text-xs">{c.rotulo}{c.titulo.endsWith("*") ? " *" : ""}</Label>
+                  <Input value={colunas[c.campo]} disabled={rodando} maxLength={3} placeholder="opcional" className="uppercase placeholder:normal-case"
+                    aria-label={`Coluna de ${c.rotulo}`}
+                    onChange={(e) => setColunas((m) => ({ ...m, [c.campo]: e.target.value.toUpperCase() }))} />
+                </div>
+              ))}
+              <div>
+                <Label className="text-xs">Primeira linha com produto</Label>
+                <Input value={linhaInicial} disabled={rodando} inputMode="numeric" aria-label="Primeira linha com produto"
+                  onChange={(e) => setLinhaInicial(e.target.value.replace(/\D/g, ""))} />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>Deixe em branco o que a sua planilha não tiver.</span>
+              <Button type="button" size="sm" variant="ghost" disabled={rodando}
+                onClick={() => { setColunas(MAPA_PADRAO.colunas); setLinhaInicial(String(MAPA_PADRAO.linhaInicial)); }}>Voltar ao padrão do modelo</Button>
+            </div>
+          </div>
+
+          {erroMapa && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">{erroMapa}</p>}
 
           {previa && (
             <>
