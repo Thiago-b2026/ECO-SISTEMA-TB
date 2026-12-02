@@ -480,3 +480,11 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   prévia com escala Padrão e papel ROLO 2 COLUNAS; teste de molduras impresso. Aguardando a foto do resultado.
 - **RESOLVIDO (26/11):** usuário confirmou que a etiqueta da loja 2 saiu certa. Receita para impressora de rolo com 2 colunas: modelo 50x25/2; padrão da impressora
   (Propriedades → Avançado → Padrões de impressão) = papel 103×25 (ROLO 2 COLUNAS); no Chrome, Escala = Padrão (não "Personalizado"); ajuste fino Direita = 2,5 mm.
+
+## Sessão 02/12/2026 — Vivi (vendedora) sem desconto e sem venda retroativa
+- Banco conferido: VIVIANE (vendedor, Monte Sinai) com `vendas.desconto` e `vendas.retroativa` = true desde 01/12 18:22 e tela `pdv.vendas` liberada.
+  Simulado como ela no banco: `permite_acao('vendas.desconto')` e `pode_venda_retroativa()` = true. Último login dela: 01/12 15:21 (antes da liberação).
+- Causa: o front só lia as permissões ao abrir a página. Agora `PermissoesProvider` relê ao voltar para a janela (no máx. 1 vez por minuto)
+  e a cada 5 minutos. Testado com dados simulados (desconto aparece sem sair e entrar).
+- O botão "Lançar venda retroativa" fica só em Vendas e notas (pedido antigo do Thiago), não no PDV de frente de loja.
+- Supabase CLI: `npx supabase` passou a baixar a 3.5.0, que não abre neste Windows (spawn UNKNOWN). Usar `npx -y supabase@3.0.0 ...`.

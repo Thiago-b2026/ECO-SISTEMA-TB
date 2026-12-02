@@ -136,6 +136,25 @@ export function PermissoesProvider({ children }: { children: ReactNode }) {
     setLiberadas(null);
     recarregar();
   }, [user?.id]);
+  // O admin muda a permissão com a pessoa já logada (ex.: liberar desconto ou venda retroativa).
+  // Relê ao voltar para a janela (no máximo 1 vez por minuto) e a cada 5 minutos, sem precisar sair e entrar.
+  useEffect(() => {
+    if (!user) return;
+    let ultima = Date.now();
+    const reler = () => {
+      if (document.visibilityState !== "visible" || Date.now() - ultima < 60_000) return;
+      ultima = Date.now();
+      void recarregar();
+    };
+    const id = window.setInterval(() => { ultima = 0; reler(); }, 5 * 60_000);
+    window.addEventListener("focus", reler);
+    document.addEventListener("visibilitychange", reler);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", reler);
+      document.removeEventListener("visibilitychange", reler);
+    };
+  }, [user?.id]);
   const pode = (m: Modulo, a: Acao = "ver") => {
     if (role === "admin") return true;
     const l = linhas.find((x) => x.modulo === m);
