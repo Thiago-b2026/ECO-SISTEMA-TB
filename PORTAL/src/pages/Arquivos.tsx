@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "reac
 import { marked } from "marked";
 import { BUCKET, supabase } from "../lib/supabase";
 import { QUADROS } from "../lib/quadros";
-import { irPara } from "../lib/navegacao";
+import { enderecoDoQuadro, irPara, useBusca, voltarUmNivel } from "../lib/navegacao";
 
 interface Arquivo {
   nome: string;
@@ -60,17 +60,19 @@ pre{white-space:pre-wrap;word-break:break-word}code{background:#f2f5f8;padding:1
 
 export default function Arquivos({ codigo, admin }: { codigo: string; admin: boolean }) {
   const info = QUADROS[codigo];
-  // subpasta aberta ("" = raiz do quadro)
-  const [pasta, setPasta] = useState("");
+  // treinamento (subpasta) e arquivo abertos ficam no endereço (?t=&a=), para o "voltar" subir um nível
+  const { pasta, arquivo: aberto } = useBusca();
   const [pastas, setPastas] = useState<string[]>([]);
   const [arquivos, setArquivos] = useState<Arquivo[] | null>(null);
+  // de qual pasta é a lista carregada (evita usar a lista da pasta anterior ao trocar)
+  const [carregadoDe, setCarregadoDe] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [ver, setVer] = useState<Visualizacao | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
-  // abre o principal só uma vez por pasta (depois de fechar, a pessoa fica na lista)
-  const abriuPrincipal = useRef<string | null>(null);
+  // quadro sem subpastas: abre o principal só na entrada (depois de voltar, a pessoa fica na lista)
+  const abriuPrincipal = useRef(false);
 
   const base = pasta ? `${codigo}/${pasta}` : codigo;
   const caminho = (nome: string) => `${base}/${nome}`;
@@ -80,11 +82,13 @@ export default function Arquivos({ codigo, admin }: { codigo: string; admin: boo
     const { data, error } = await supabase.storage.from(BUCKET).list(base, { limit: 1000, sortBy: { column: "name", order: "asc" } });
     if (error) {
       setErro("Não foi possível carregar os arquivos. Tente de novo.");
+      setCarregadoDe(base);
       setPastas([]);
       setArquivos([]);
       return;
     }
     const itens = (data ?? []).filter((f) => !f.name.startsWith("."));
+    setCarregadoDe(base);
     // no Supabase Storage, subpasta vem sem id
     setPastas(itens.filter((f) => !f.id).map((f) => f.name));
     setArquivos(
@@ -100,23 +104,36 @@ export default function Arquivos({ codigo, admin }: { codigo: string; admin: boo
   }, [carregar]);
 
   useEffect(() => {
-    if (abriuPrincipal.current === base || !arquivos?.length) return;
+    if (abriuPrincipal.current || aberto || !arquivos?.length || carregadoDe !== base) return;
     // quadro com treinamentos (subpastas): nada abre sozinho. Na raiz aparecem os cartões e, dentro
     // de um cartão, a lista dos arquivos dele (vídeo, POP, PDF...) para a pessoa escolher.
     if (pasta || pastas.length) return;
     const principal = arquivos.find((a) => ["html", "htm"].includes(extensao(a.nome)));
-    abriuPrincipal.current = base;
-    if (principal) void abrir(principal);
+    abriuPrincipal.current = true;
+    // "substituir": o voltar não cai de novo na lista vazia antes do relatório
+    if (principal) irPara(enderecoDoQuadro(codigo, "", principal.nome), { substituir: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [arquivos, pastas]);
+  }, [arquivos, pastas, carregadoDe]);
+
+  // arquivo no endereço → mostra; sem arquivo → volta para a lista
+  useEffect(() => {
+    if (!aberto) {
+      setVer(null);
+      return;
+    }
+    if (!arquivos || carregadoDe !== base) return;
+    const a = arquivos.find((x) => x.nome === aberto);
+    if (a) void mostrar(a);
+    else irPara(enderecoDoQuadro(codigo, pasta), { substituir: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberto, arquivos, carregadoDe]);
 
   // libera a memória do PDF ao fechar
   useEffect(() => () => { if (ver?.url) URL.revokeObjectURL(ver.url); }, [ver]);
 
   function entrarNaPasta(nome: string) {
-    setVer(null);
     setAviso(null);
-    setPasta(nome);
+    irPara(enderecoDoQuadro(codigo, nome));
   }
 
   function novoTreinamento() {
@@ -132,7 +149,13 @@ export default function Arquivos({ codigo, admin }: { codigo: string; admin: boo
     return data;
   }
 
-  async function abrir(a: Arquivo) {
+  /** Abre um arquivo: os que abrem aqui viram um passo no endereço; o resto é baixado. */
+  function abrir(a: Arquivo) {
+    if (ABRE_AQUI.has(extensao(a.nome))) irPara(enderecoDoQuadro(codigo, pasta, a.nome));
+    else void baixar(a);
+  }
+
+  async function mostrar(a: Arquivo) {
     setAviso(null);
     setOcupado(a.nome);
     try {
@@ -213,9 +236,9 @@ export default function Arquivos({ codigo, admin }: { codigo: string; admin: boo
               <a className="botao-secundario px-3 py-2" href={ver.url ?? ver.video} target="_blank" rel="noopener noreferrer">Nova aba</a>
             )}
             {(arquivos?.length ?? 0) > 1 || pasta || admin ? (
-              <button className="botao-secundario px-3 py-2" onClick={() => setVer(null)}>Outros arquivos</button>
+              <button className="botao-secundario px-3 py-2" onClick={voltarUmNivel}>Outros arquivos</button>
             ) : null}
-            <button className="botao-primario px-3 py-2" onClick={() => { setVer(null); irPara("/"); }}>Portal</button>
+            <button className="botao-primario px-3 py-2" onClick={() => irPara("/")}>Portal</button>
           </div>
         </div>
         {ver.video ? (
