@@ -514,3 +514,6 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - Importar produtos por planilha: letras das colunas configuráveis como no lote (padrão do modelo A nome, B preço,
   C qtd, D EAN, E grade, F custo, G categoria; primeira linha 2), prévia refeita ao trocar letra. Aba "Como preencher"
   do modelo mostra a letra de cada coluna.
+- Importação de produtos: **Relatório dos duplicados** (.xlsx) na prévia e depois de importar. Lista os já cadastrados
+  (SKU, preço do cadastro mantido x preço da planilha não usado, estoque antes, quantidade somada, estoque depois,
+  situação/erro) e os repetidos na própria planilha (juntados). Do já cadastrado só a quantidade é aproveitada.

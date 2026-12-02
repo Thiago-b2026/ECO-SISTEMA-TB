@@ -1,12 +1,15 @@
 // Cadastro de produtos em lote: lê a planilha (modelo do sistema), mostra a prévia e cadastra pela mesma função do
 // "Produto avulso" (criar_produto), que confere permissão e produto duplicado no banco.
 import { useEffect, useMemo, useState } from "react";
-import { Download, FileSpreadsheet, Loader2, Upload } from "lucide-react";
+import { Copy, Download, FileSpreadsheet, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { lerPlanilha } from "@/lib/planilha";
-import { COLUNAS_MODELO, MAPA_PADRAO, baixarModeloProdutos, lerLinhasProdutos, montarPrevia, type Campo, type Existente, type ItemPrevia } from "@/lib/importar-produtos";
+import {
+  COLUNAS_MODELO, MAPA_PADRAO, baixarModeloProdutos, baixarRelatorioDuplicados, duplicadosDaPrevia, lerLinhasProdutos, montarPrevia,
+  type Campo, type Existente, type ItemPrevia, type ResultadoLinha,
+} from "@/lib/importar-produtos";
 import type { Linha } from "@/lib/planilha";
 import { fmtBRL } from "@/lib/format";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -35,10 +38,11 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
   const [feitos, setFeitos] = useState(0);
   const [falhas, setFalhas] = useState<{ linha: number; titulo: string; motivo: string }[]>([]);
   const [fim, setFim] = useState<{ criados: number; somados: number } | null>(null);
+  const [resultado, setResultado] = useState<Map<number, ResultadoLinha> | undefined>();
 
   useEffect(() => {
     fetchAllRows<Existente>(() =>
-      supabase.from("produtos").select("id, sku, titulo, codigo_barras, estoque_atual").eq("loja_id", lojaId).eq("ativo", true).order("id"),
+      supabase.from("produtos").select("id, sku, titulo, codigo_barras, estoque_atual, preco_venda").eq("loja_id", lojaId).eq("ativo", true).order("id"),
     ).then(setExistentes);
   }, [lojaId]);
 
@@ -46,6 +50,7 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
     if (!f) return;
     setArquivo(f.name);
     setFim(null);
+    setResultado(undefined);
     setFalhas([]);
     try {
       setBrutas(await lerPlanilha(f));
@@ -75,6 +80,7 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
       somaveis: p.filter((x) => x.situacao === "existe" && x.quantidade > 0).length,
       erros: p.filter((x) => x.situacao === "erro").length,
       juntadas: p.reduce((t, x) => t + x.juntadas, 0),
+      duplicados: duplicadosDaPrevia(p).length,
     };
   }, [previa]);
   const total = conta.novos + (somar ? conta.somaveis : 0);
@@ -85,6 +91,7 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
     setRodando(true);
     setFeitos(0);
     const erros: { linha: number; titulo: string; motivo: string }[] = [];
+    const res = new Map<number, ResultadoLinha>();
     let criados = 0;
     let somados = 0;
     for (const it of previa) {
@@ -99,14 +106,20 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
         const { error } = await supabase.rpc("movimentar_estoque", {
           _produto_id: it.existente.id, _tipo: "entrada", _quantidade: it.quantidade, _motivo: "Importação de planilha (produto já cadastrado)",
         });
-        if (error) erros.push({ linha: it.linha, titulo: it.titulo, motivo: error.message });
-        else somados++;
+        if (error) {
+          erros.push({ linha: it.linha, titulo: it.titulo, motivo: error.message });
+          res.set(it.linha, { status: "erro", motivo: error.message });
+        } else {
+          somados++;
+          res.set(it.linha, { status: "somado" });
+        }
       } else continue;
       setFeitos((n) => n + 1);
     }
     setRodando(false);
     setFalhas(erros);
     setFim({ criados, somados });
+    setResultado(res);
     onFeito();
     if (erros.length) toast.warning(`${criados} cadastrado(s), ${somados} somado(s) e ${erros.length} com erro (veja a lista).`);
     else toast.success(`${criados} produto(s) cadastrado(s)${somados ? ` e ${somados} somado(s) no estoque` : ""}.`);
@@ -168,11 +181,17 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
                 <span className="rounded bg-warning/20 px-2 py-1 font-semibold">{conta.existem} já cadastrado(s)</span>
                 {conta.erros > 0 && <span className="rounded bg-destructive/15 px-2 py-1 font-semibold text-destructive">{conta.erros} com erro (não entram)</span>}
                 {conta.juntadas > 0 && <span className="rounded bg-muted px-2 py-1">{conta.juntadas} linha(s) repetida(s) juntada(s), quantidade somada</span>}
+                {conta.duplicados > 0 && (
+                  <Button type="button" size="sm" variant="outline" className="h-7"
+                    onClick={() => baixarRelatorioDuplicados(previa, { somar, resultado, lojaNome, arquivo }).catch((e) => toast.error((e as Error).message))}>
+                    <Copy /> Relatório dos duplicados ({conta.duplicados})
+                  </Button>
+                )}
               </div>
               {conta.existem > 0 && (
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" className="size-4 accent-primary" checked={somar} onChange={(e) => setSomar(e.target.checked)} disabled={rodando} />
-                  Somar a quantidade da planilha no estoque dos produtos que já existem (não cria duplicado)
+                  Aproveitar só a quantidade dos produtos que já existem (soma no estoque; não cria duplicado nem muda nome ou preço)
                 </label>
               )}
               <div className="max-h-[45vh] overflow-auto rounded border">
@@ -211,6 +230,7 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
           {fim && (
             <div className="rounded-md border border-success/40 bg-success/10 p-2 text-sm">
               Pronto: <b>{fim.criados}</b> produto(s) cadastrado(s){fim.somados ? <> e <b>{fim.somados}</b> somado(s) no estoque</> : null}.
+              {conta.duplicados > 0 && <> Baixe o <b>Relatório dos duplicados</b> para ver o que já existia e quanto foi somado.</>}
             </div>
           )}
           {falhas.length > 0 && (

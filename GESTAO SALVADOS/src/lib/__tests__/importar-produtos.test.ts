@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLUNAS_MODELO, MAPA_PADRAO, lerLinhasProdutos, mapearColunas, montarPrevia } from "@/lib/importar-produtos";
+import { COLUNAS_MODELO, MAPA_PADRAO, duplicadosDaPrevia, lerLinhasProdutos, linhaRelatorio, mapearColunas, montarPrevia } from "@/lib/importar-produtos";
 
 const CAB = COLUNAS_MODELO.map((c) => c.titulo);
 
@@ -55,5 +55,23 @@ describe("importar cadastro de produtos por planilha", () => {
     expect(lerLinhasProdutos([COLUNAS_MODELO.map((c) => c.titulo), ["Mixer", "49,90", "1"]], MAPA_PADRAO)[0]).toMatchObject({ titulo: "Mixer", preco: 49.9, quantidade: 1 });
     expect(() => lerLinhasProdutos(planilha, { colunas: { ...MAPA_PADRAO.colunas, preco: "" }, linhaInicial: 2 })).toThrow(/Preço de venda/);
     expect(() => lerLinhasProdutos(planilha, { colunas: { ...MAPA_PADRAO.colunas, titulo: "1" }, linhaInicial: 2 })).toThrow(/não é uma letra/);
+  });
+
+  it("relatório de duplicados: do já cadastrado aproveita só a quantidade; repetido na planilha entra uma vez", () => {
+    const previa = montarPrevia(lerLinhasProdutos([
+      CAB,
+      ["Sanduicheira Grill", "99,90", "3"],
+      ["Chaleira 1,8L", "79,90", "2"],
+      ["CHALEIRA 1,8L", "79,90", "1"],
+      ["Ventilador", "129,90", "1"],
+    ]), [{ id: "p1", sku: "A100", titulo: "Sanduicheira grill", codigo_barras: null, estoque_atual: 4, preco_venda: 59.9 }]);
+    const dup = duplicadosDaPrevia(previa);
+    expect(dup.map((d) => d.titulo)).toEqual(["Sanduicheira Grill", "Chaleira 1,8L"]);
+    const r = linhaRelatorio(dup[0], true, { status: "somado" });
+    expect(r).toMatchObject({ sku: "A100", precoCadastro: 59.9, precoPlanilha: 99.9, estoqueAntes: 4, quantidade: 3, estoqueDepois: 7 });
+    expect(r.situacao).toContain("somou 3");
+    expect(linhaRelatorio(dup[0], false)).toMatchObject({ quantidade: 0, estoqueDepois: 4 });
+    expect(linhaRelatorio(dup[0], true, { status: "erro", motivo: "sem permissão" })).toMatchObject({ estoqueDepois: 4, situacao: "Erro ao somar: sem permissão" });
+    expect(linhaRelatorio(dup[1], true).situacao).toContain("Repetido 2x");
   });
 });

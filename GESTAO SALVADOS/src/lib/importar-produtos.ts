@@ -51,7 +51,7 @@ export interface LinhaImportada {
   erro: string | null;
 }
 
-export interface Existente extends Comparavel { id: string; sku: string; estoque_atual: number }
+export interface Existente extends Comparavel { id: string; sku: string; estoque_atual: number; preco_venda?: number | null }
 
 export interface ItemPrevia extends LinhaImportada {
   /** "novo" = cria; "existe" = já tem na loja (soma a quantidade, se marcado); "erro" = não importa */
@@ -183,13 +183,76 @@ export async function baixarModeloProdutos() {
     r.getCell(3).alignment = { wrapText: true, vertical: "top" };
   });
 
+  await baixarXlsx(wb, "modelo-cadastro-de-produtos.xlsx");
+}
+
+async function baixarXlsx(wb: { xlsx: { writeBuffer: () => Promise<ArrayBuffer> } }, nome: string) {
   const buf = await wb.xlsx.writeBuffer();
   const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = "modelo-cadastro-de-produtos.xlsx";
+  a.download = nome;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+/** Resultado da importação de uma linha (chave = linha da planilha). */
+export type ResultadoLinha = { status: "somado" | "erro"; motivo?: string };
+
+/** Itens que entram no relatório de duplicados: já cadastrados na loja ou repetidos na própria planilha. */
+export function duplicadosDaPrevia(previa: ItemPrevia[]): ItemPrevia[] {
+  return previa.filter((p) => p.situacao === "existe" || (p.situacao === "novo" && p.juntadas > 0));
+}
+
+/** Uma linha do relatório: o que foi aproveitado (só a quantidade) e o que ficou como estava no cadastro. */
+export function linhaRelatorio(p: ItemPrevia, somar: boolean, resultado?: ResultadoLinha) {
+  const antes = p.existente ? Number(p.existente.estoque_atual) : null;
+  const vaiSomar = p.situacao === "existe" && somar && p.quantidade > 0;
+  let situacao: string;
+  if (p.situacao === "novo") situacao = `Repetido ${p.juntadas + 1}x na planilha: cadastrado uma vez só, com a quantidade somada`;
+  else if (!vaiSomar) situacao = p.quantidade > 0 ? "Já cadastrado: não somou (opção desmarcada)" : "Já cadastrado: quantidade 0, nada a somar";
+  else if (!resultado) situacao = `Já cadastrado: vai somar ${p.quantidade} no estoque`;
+  else if (resultado.status === "erro") situacao = `Erro ao somar: ${resultado.motivo ?? ""}`;
+  else situacao = `Já cadastrado: somou ${p.quantidade} no estoque`;
+  const somou = vaiSomar && (!resultado || resultado.status === "somado");
+  return {
+    linha: p.linha,
+    produtoPlanilha: p.titulo,
+    codigoBarras: p.codigo_barras ?? "",
+    cadastrado: p.existente?.titulo ?? "",
+    sku: p.existente?.sku ?? "",
+    precoCadastro: p.existente?.preco_venda ?? null,
+    precoPlanilha: p.preco,
+    estoqueAntes: antes,
+    quantidade: vaiSomar ? p.quantidade : 0,
+    estoqueDepois: antes != null ? antes + (somou ? p.quantidade : 0) : null,
+    juntadas: p.juntadas,
+    situacao,
+  };
+}
+
+/** Relatório (.xlsx) dos produtos duplicados: já cadastrados (só a quantidade é aproveitada) e repetidos na planilha. */
+export async function baixarRelatorioDuplicados(previa: ItemPrevia[], opc: { somar: boolean; resultado?: Map<number, ResultadoLinha>; lojaNome?: string; arquivo?: string }) {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Duplicados");
+  const itens = duplicadosDaPrevia(previa).map((p) => linhaRelatorio(p, opc.somar, opc.resultado?.get(p.linha)));
+  ws.addRow([`Produtos duplicados na importação${opc.lojaNome ? ` · ${opc.lojaNome}` : ""}${opc.arquivo ? ` · ${opc.arquivo}` : ""}`]).font = { bold: true, size: 13 };
+  ws.addRow([`${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })} · Do produto já cadastrado só a quantidade é aproveitada (somada no estoque); nome, preço e o resto do cadastro não mudam.`]);
+  ws.addRow([]);
+  const cab = ws.addRow(["Linha da planilha", "Produto na planilha", "Código de barras", "Produto já cadastrado", "SKU", "Preço do cadastro (mantido)",
+    "Preço da planilha (não usado)", "Estoque antes", "Quantidade somada", "Estoque depois", "Linhas repetidas juntadas", "Situação"]);
+  cab.font = { bold: true };
+  cab.eachCell((c) => { c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFE7A8" } }; c.alignment = { wrapText: true, vertical: "middle" }; });
+  for (const r of itens) {
+    ws.addRow([r.linha, r.produtoPlanilha, r.codigoBarras, r.cadastrado, r.sku, r.precoCadastro, r.precoPlanilha, r.estoqueAntes, r.quantidade, r.estoqueDepois, r.juntadas, r.situacao]);
+  }
+  const larg = [10, 42, 16, 42, 12, 14, 14, 10, 11, 10, 11, 60];
+  larg.forEach((w, i) => (ws.getColumn(i + 1).width = w));
+  for (const c of [6, 7]) ws.getColumn(c).numFmt = "#,##0.00";
+  ws.views = [{ state: "frozen", ySplit: 4 }];
+  const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  await baixarXlsx(wb, `relatorio-duplicados-${hoje}.xlsx`);
 }
