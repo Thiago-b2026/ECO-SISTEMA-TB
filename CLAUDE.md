@@ -40,7 +40,7 @@ bloco, mas todos compartilham **um login** e **um cadastro de permissões**.
 - Funções: `minhas_telas('<sistema>')` (telas liberadas do usuário logado), `meus_sistemas()`
   (sistemas com pelo menos uma tela, para o menu "Sistemas") e `pode_ver_tela('<código>')` (para políticas).
 - **Tela sem flag = bloqueada.** O admin vê tudo. Telas `somente_admin` não têm checkbox
-  (hoje: Login de acesso, Lojas e configurações, Usuários do Gestão RH).
+  (hoje: Login de acesso, Usuários do Gestão RH; "Cadastro de empresa" do PDV passou a ter flag em 02/12/2026).
 - Código do sistema: o mesmo em `public.sistemas.codigo` e em `sistemas.json` (`pdv`, `rh`, `crm`,
   `checklist`, `pop`, `supervisor`). Código da tela: `<sistema>.<tela>` (ex.: `pdv.etiquetas`, `rh.global`).
 - **Só o admin dá acessos.** A tela de permissões é única: hoje fica no PDV Salvados

@@ -24,7 +24,9 @@ const SQL36 = readFileSync(resolve(process.cwd(), "supabase/migrations/202612020
 const SQL37 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261202000037_tela_cadastro_usuario.sql"), "utf8");
 // Cadastro numa tela só: nomes das telas pdv.pessoas e pdv.usuarios (0038)
 const SQL38 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261202000038_cadastro_unico_retroativa_meses.sql"), "utf8");
-const SQL = `${SQL17}\n${SQL18}\n${SQL23}\n${SQL24}\n${SQL25}\n${SQL26}\n${SQL27}\n${SQL36}\n${SQL37}\n${SQL38}`;
+// grupo "Cadastro" do editor de permissões com 4 flags (0039)
+const SQL39 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261202000039_permissoes_grupo_cadastro.sql"), "utf8");
+const SQL = `${SQL17}\n${SQL18}\n${SQL23}\n${SQL24}\n${SQL25}\n${SQL26}\n${SQL27}\n${SQL36}\n${SQL37}\n${SQL38}\n${SQL39}`;
 const CONF18 = readFileSync(resolve(process.cwd(), "supabase/scripts/conferir_portal_antes.sql"), "utf8");
 const CONFERIR = readFileSync(resolve(process.cwd(), "supabase/scripts/conferir_telas_antes.sql"), "utf8");
 const CATALOGO = JSON.parse(readFileSync(resolve(process.cwd(), "../MEU SUPERVISOR/sistemas.json"), "utf8")) as { sistemas: { codigo?: string; nome: string }[] };
@@ -49,14 +51,15 @@ describe("regra de tela", () => {
     expect(podeVerTela("pdv.transferencias", { admin: false, liberadas })).toBe(false);
   });
 
-  it("Login de acesso, Lojas, Usuários do RH e o Portal são só do Admin (sem checkbox); Pessoas é liberável", () => {
-    const so = ["pdv.login_acesso", "pdv.lojas", "rh.usuarios", "portal.usuarios", "portal.redes", "portal.permissoes", "checklist.empresas", "metas.empresas", "metas.usuarios"];
+  it("Login de acesso, Usuários do RH e o Portal são só do Admin (sem checkbox); Cadastro e Cadastro de empresa são liberáveis", () => {
+    const so = ["pdv.login_acesso", "rh.usuarios", "portal.usuarios", "portal.redes", "portal.permissoes", "checklist.empresas", "metas.empresas", "metas.usuarios"];
     const liberadas = new Set([...so, "pdv.pessoas"]);
     for (const c of so) {
       expect(podeVerTela(c, { admin: false, liberadas })).toBe(false);
       expect(TELAS_EDITAVEIS.map((t) => t.codigo)).not.toContain(c);
     }
     expect(podeVerTela("pdv.pessoas", { admin: false, liberadas })).toBe(true);
+    expect(TELAS_EDITAVEIS.map((t) => t.codigo)).toContain("pdv.lojas");
     expect(TELAS.filter((t) => t.somenteAdmin).map((t) => t.codigo).sort()).toEqual([...so].sort());
   });
 
@@ -81,13 +84,14 @@ describe("3 níveis: sistema → grupo → tela", () => {
   });
 
   it("grupos do PDV = organização nova do menu, e do RH como combinado", () => {
-    expect(GRUPOS.filter((g) => g.sistema === "pdv").map((g) => g.nome)).toEqual(["Dashboard", "PDV · Frente de loja", "Cadastro de produtos", "Cadastro de usuários", "Financeiro", "CRM e WhatsApp"]);
+    expect(GRUPOS.filter((g) => g.sistema === "pdv").map((g) => g.nome)).toEqual(["Dashboard", "PDV · Frente de loja", "Produtos e estoque", "Cadastro", "Financeiro", "CRM e WhatsApp"]);
     const pdv = (g: string) => TELAS.filter((t) => t.sistema === "pdv" && t.grupo === g).map((t) => t.codigo);
     expect(pdv("dashboard")).toEqual(["pdv.dashboard", "pdv.relatorios"]);
     expect(pdv("frente")).toEqual(["pdv.pdv", "pdv.vendas"]);
-    expect(pdv("produtos")).toEqual(["pdv.produtos", "pdv.mercadologico", "pdv.lotes", "pdv.etiquetas", "pdv.transferencias", "pdv.mercado_livre"]);
+    expect(pdv("produtos")).toEqual(["pdv.mercadologico", "pdv.lotes", "pdv.etiquetas", "pdv.transferencias", "pdv.mercado_livre"]);
     expect(pdv("financeiro")).toEqual(["pdv.financeiro", "pdv.caixa", "pdv.pagamentos", "pdv.contas_bancarias", "pdv.plano_contas"]);
-    expect(pdv("cadastros")).toEqual(["pdv.lojas", "pdv.pessoas", "pdv.usuarios", "pdv.login_acesso"]);
+    // editor de permissões: grupo "Cadastro" com 4 flags (+ Login de acesso, só do admin)
+    expect(pdv("cadastros")).toEqual(["pdv.pessoas", "pdv.usuarios", "pdv.produtos", "pdv.lojas", "pdv.login_acesso"]);
     expect(pdv("crm")).toEqual(["pdv.crm"]);
     const rh = (g: string) => TELAS.filter((t) => t.sistema === "rh" && t.grupo === g && !t.somenteAdmin).map((t) => t.codigo);
     expect(rh("lancamentos")).toEqual(["rh.painel", "rh.historico"]);
@@ -149,7 +153,8 @@ describe("migração dos usuários atuais (ninguém perde acesso)", () => {
 
   it("o SQL da migration e a conferência usam os mesmos perfis e áreas do front", () => {
     for (const t of TELAS.filter((x) => x.sistema === "pdv" && !x.somenteAdmin)) {
-      const linha = SQL.split("\n").find((l) => l.includes(`('${t.codigo}',`) && l.includes("array["));
+      // linha da regra de acesso: ('código', array[perfis], 'área' | null) — a última migration que fala da tela vale
+      const linha = SQL.split("\n").filter((l) => l.includes(`('${t.codigo}',`) && /array\[[^\]]*\],\s+('[a-z_]+'|null)\)/.test(l)).at(-1);
       expect(linha, t.codigo).toBeTruthy();
       for (const p of t.perfis) expect(linha).toContain(`'${p}'`);
       expect(linha).toContain(t.area ? `'${t.area}')` : "null)");
@@ -162,10 +167,11 @@ describe("migração dos usuários atuais (ninguém perde acesso)", () => {
 
 describe("catálogo", () => {
   it("toda tela do front existe nas migrations e vice-versa, com sistema, grupo (após o regrupamento) e somente_admin iguais", () => {
-    const doSql = [...SQL.matchAll(/^\s+\('([a-z_]+\.[a-z_]+)',\s+'[^']+',\s+'([a-z]+)',\s+'([a-z]+)',\s+'[^']+',\s+\d+,\s+(true|false)\)/gm)];
+    // cada tela pelo último insert que fala dela (ex.: Cadastro de empresa deixou de ser só do admin na 0039)
+    const doSql = [...new Map([...SQL.matchAll(/^\s+\('([a-z_]+\.[a-z_]+)',\s+'[^']+',\s+'([a-z]+)',\s+'([a-z]+)',\s+'[^']+',\s+\d+,\s+(true|false)\)/gm)].map((m) => [m[1], m])).values()];
     expect(doSql.map((m) => m[1]).sort()).toEqual(TELAS.map((t) => t.codigo).sort());
     const corte = (sql: string) => sql.slice(sql.indexOf("-- REGRUPAMENTO_PDV"), sql.indexOf("-- FIM_REGRUPAMENTO_PDV"));
-    const bloco = `${corte(SQL18)}\n${corte(SQL37)}\n${corte(SQL38)}`;
+    const bloco = `${corte(SQL18)}\n${corte(SQL37)}\n${corte(SQL38)}\n${corte(SQL39)}`;
     const novoGrupo = new Map([...bloco.matchAll(/\('(pdv\.[a-z_]+)',\s+'([a-z]+)',\s+'([^']+)',\s+\d+\)/g)].map((m) => [m[1], { grupo: m[2], nome: m[3] }]));
     expect([...novoGrupo.keys()].sort()).toEqual(TELAS.filter((t) => t.sistema === "pdv").map((t) => t.codigo).sort());
     for (const m of doSql) {

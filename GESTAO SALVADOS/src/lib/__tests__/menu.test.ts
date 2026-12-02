@@ -9,16 +9,21 @@ const TUDO = new Set(TELAS.map((t) => t.codigo));
 const PAPEIS = ["gerente", "vendedor", "estoquista"] as const;
 
 describe("menu do PDV: DASHBOARD, PDV · FRENTE DE LOJA, CADASTRO DE PRODUTOS, CADASTRO DE USUÁRIOS, FINANCEIRO, CRM E WHATSAPP", () => {
-  it("os grupos do menu existem nas permissões (banco) com o mesmo nome; cadastro de produtos separado do de usuários", () => {
+  // Combinado com o Thiago (02/12/2026): o menu lateral tem "Cadastro de produtos" e "Cadastro de usuários", mas no
+  // editor de permissões é um grupo só, "Cadastro" (cliente/fornecedor/funcionário, usuário e login, produto, empresa).
+  const NOME_NAS_PERMISSOES: Record<string, string> = { produtos: "Produtos e estoque", cadastros: "Cadastro" };
+  const GRUPO_NAS_PERMISSOES: Record<string, string> = { "pdv.produtos": "cadastros" };
+
+  it("os grupos do menu existem nas permissões (banco); cadastro de produtos separado do de usuários no menu", () => {
     const doBanco = GRUPOS.filter((g) => g.sistema === "pdv");
-    for (const g of GRUPOS_MENU) expect(doBanco.find((b) => b.codigo === g.codigo)?.nome, g.codigo).toBe(g.nome);
+    for (const g of GRUPOS_MENU) expect(doBanco.find((b) => b.codigo === g.codigo)?.nome, g.codigo).toBe(NOME_NAS_PERMISSOES[g.codigo] ?? g.nome);
     expect(GRUPOS_MENU.map((g) => g.codigo)).toEqual(["dashboard", "frente", "produtos", "cadastros", "financeiro", "crm"]);
   });
 
   it("cada tela do menu está no mesmo grupo das permissões", () => {
     for (const n of NAV.filter((x) => x.tela && x.grupo)) {
       const g = TELAS.find((t) => t.codigo === n.tela)!.grupo;
-      expect(n.grupo, n.to).toBe(g);
+      expect(GRUPO_NAS_PERMISSOES[n.tela!] ?? n.grupo, n.to).toBe(g);
     }
   });
 
