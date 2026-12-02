@@ -73,7 +73,7 @@ function AppShell() {
   const ativo = (to: string) => pathname === to || pathname.startsWith(to + "/");
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
   const navigate = useNavigate();
-  // Menu em grupos (Dashboard, PDV · Frente de loja, Produtos, Financeiro, Cadastros, CRM e WhatsApp)
+  // Menu em grupos (Dashboard, PDV · Frente de loja, Cadastro de produtos, Cadastro de usuários, Financeiro, CRM e WhatsApp)
   const blocos = montarMenu(items);
   const link = (n: (typeof items)[number], sub = false) => (
     <Link

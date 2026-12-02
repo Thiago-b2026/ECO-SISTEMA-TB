@@ -18,7 +18,9 @@ const SQL25 = readFileSync(resolve(process.cwd(), "supabase/migrations/202611110
 const SQL26 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261113000026_portal_quadros_pop_precificacao.sql"), "utf8");
 // Meta de Vendas e Premiação (0027)
 const SQL27 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261115000027_metas_telas.sql"), "utf8");
-const SQL = `${SQL17}\n${SQL18}\n${SQL23}\n${SQL24}\n${SQL25}\n${SQL26}\n${SQL27}`;
+// nomes novos dos grupos do PDV: Cadastro de produtos e Cadastro de usuários (0036)
+const SQL36 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261202000036_grupos_cadastro_produtos_usuarios.sql"), "utf8");
+const SQL = `${SQL17}\n${SQL18}\n${SQL23}\n${SQL24}\n${SQL25}\n${SQL26}\n${SQL27}\n${SQL36}`;
 const CONF18 = readFileSync(resolve(process.cwd(), "supabase/scripts/conferir_portal_antes.sql"), "utf8");
 const CONFERIR = readFileSync(resolve(process.cwd(), "supabase/scripts/conferir_telas_antes.sql"), "utf8");
 const CATALOGO = JSON.parse(readFileSync(resolve(process.cwd(), "../MEU SUPERVISOR/sistemas.json"), "utf8")) as { sistemas: { codigo?: string; nome: string }[] };
@@ -75,7 +77,7 @@ describe("3 níveis: sistema → grupo → tela", () => {
   });
 
   it("grupos do PDV = organização nova do menu, e do RH como combinado", () => {
-    expect(GRUPOS.filter((g) => g.sistema === "pdv").map((g) => g.nome)).toEqual(["Dashboard", "PDV · Frente de loja", "Produtos", "Financeiro", "Cadastros", "CRM e WhatsApp"]);
+    expect(GRUPOS.filter((g) => g.sistema === "pdv").map((g) => g.nome)).toEqual(["Dashboard", "PDV · Frente de loja", "Cadastro de produtos", "Cadastro de usuários", "Financeiro", "CRM e WhatsApp"]);
     const pdv = (g: string) => TELAS.filter((t) => t.sistema === "pdv" && t.grupo === g).map((t) => t.codigo);
     expect(pdv("dashboard")).toEqual(["pdv.dashboard", "pdv.relatorios"]);
     expect(pdv("frente")).toEqual(["pdv.pdv", "pdv.vendas"]);

@@ -27,7 +27,7 @@ export const MODULOS: { id: Modulo; nome: string; desc: string; grupo: string }[
 ];
 
 export const ACOES_ESPECIAIS: { id: ChaveAcao; nome: string; desc: string; grupo: string; risco?: boolean }[] = [
-  { id: "vendas.desconto", nome: "Dar desconto na venda", desc: "sem isso, o PDV não aceita desconto", grupo: "Vendas", risco: true },
+  { id: "vendas.desconto", nome: "Dar desconto na venda", desc: "sem isso, o PDV não aceita desconto · limite em % ao lado (vazio = sem limite)", grupo: "Vendas", risco: true },
   { id: "vendas.cancelar", nome: "Cancelar venda", desc: "estorna a venda e devolve o estoque", grupo: "Vendas", risco: true },
   { id: "vendas.retroativa", nome: "Lançar venda retroativa", desc: "venda com data passada (até 30 dias), fora do caixa · desligada até você marcar", grupo: "Vendas", risco: true },
   { id: "caixa.sangria", nome: "Fazer sangria", desc: "retirar dinheiro do caixa", grupo: "Caixa", risco: true },
@@ -86,6 +86,8 @@ export const acoesLiberadas = () => acoes("todas");
 interface Estado {
   pode: (m: Modulo, a?: Acao) => boolean;
   podeAcao: (c: ChaveAcao) => boolean;
+  /** Desconto máximo (% do valor bruto da venda): 100 = sem limite, 0 = sem permissão. O banco confere de novo. */
+  limiteDesconto: () => number;
   /** Pode ver a tela (código de src/lib/telas.ts)? */
   podeTela: (codigo: string | undefined) => boolean;
   /** Sistemas do ecossistema em que ele tem pelo menos uma tela (menu "Sistemas"). */
@@ -97,13 +99,13 @@ interface Estado {
   recarregar: () => Promise<void>;
 }
 const Ctx = createContext<Estado>({
-  pode: () => true, podeAcao: () => true, podeTela: () => true, sistemas: [], carregandoTelas: false, modoLegado: false, recarregar: async () => {},
+  pode: () => true, podeAcao: () => true, limiteDesconto: () => 100, podeTela: () => true, sistemas: [], carregandoTelas: false, modoLegado: false, recarregar: async () => {},
 });
 
 export function PermissoesProvider({ children }: { children: ReactNode }) {
   const { user, role } = useAuth();
   const [linhas, setLinhas] = useState<LinhaPermissao[]>([]);
-  const [flags, setFlags] = useState<{ chave: ChaveAcao; permitido: boolean }[]>([]);
+  const [flags, setFlags] = useState<{ chave: ChaveAcao; permitido: boolean; limite?: number | null }[]>([]);
   const [liberadas, setLiberadas] = useState<Set<string> | null>(null);
   const [modoLegado, setModoLegado] = useState(false);
   const [sistemas, setSistemas] = useState<Sistema[]>([]);
@@ -111,12 +113,12 @@ export function PermissoesProvider({ children }: { children: ReactNode }) {
     if (!user) { setLinhas([]); setFlags([]); setLiberadas(new Set()); return; }
     const [a, b, c, d] = await Promise.all([
       supabase.from("permissoes").select("modulo, ver, inserir, editar, excluir").eq("user_id", user.id),
-      supabase.from("permissoes_acoes").select("chave, permitido").eq("user_id", user.id),
+      supabase.from("permissoes_acoes").select("chave, permitido, limite").eq("user_id", user.id),
       supabase.rpc("minhas_telas", { _app: SISTEMA_ATUAL }),
       supabase.rpc("meus_sistemas"),
     ]);
     setLinhas((a.data ?? []) as LinhaPermissao[]);
-    setFlags((b.data ?? []) as { chave: ChaveAcao; permitido: boolean }[]);
+    setFlags((b.data ?? []) as { chave: ChaveAcao; permitido: boolean; limite?: number | null }[]);
     if (c.error || d.error) {
       // Proteção na publicação: sem a migration (ou com erro), NÃO bloqueia todo mundo.
       console.warn("minhas_telas indisponível; usando acesso por perfil.", (c.error ?? d.error)?.message);
@@ -161,6 +163,12 @@ export function PermissoesProvider({ children }: { children: ReactNode }) {
     return l ? l[a] : true;
   };
   const podeAcao = (c: ChaveAcao) => role === "admin" || (flags.find((f) => f.chave === c)?.permitido ?? !ACOES_RESTRITAS.includes(c));
+  const limiteDesconto = () => {
+    if (role === "admin") return 100;
+    if (!podeAcao("vendas.desconto")) return 0;
+    const l = flags.find((f) => f.chave === "vendas.desconto")?.limite;
+    return l == null ? 100 : Number(l);
+  };
   const efetivas = useMemo(
     () => (modoLegado ? telasLegado(role, (m) => pode(m, "ver")) : liberadas ?? new Set<string>()),
     [modoLegado, liberadas, role, linhas],
@@ -169,7 +177,7 @@ export function PermissoesProvider({ children }: { children: ReactNode }) {
   // Modo de segurança: admin vê todos os sistemas; os demais só o PDV (acesso antigo).
   const listaSistemas = modoLegado ? sistemasDoUsuario({ admin: role === "admin", liberadas: efetivas }) : sistemas;
   return (
-    <Ctx.Provider value={{ pode, podeAcao, podeTela, sistemas: listaSistemas, carregandoTelas: !modoLegado && liberadas === null, modoLegado, recarregar }}>
+    <Ctx.Provider value={{ pode, podeAcao, limiteDesconto, podeTela, sistemas: listaSistemas, carregandoTelas: !modoLegado && liberadas === null, modoLegado, recarregar }}>
       {children}
     </Ctx.Provider>
   );

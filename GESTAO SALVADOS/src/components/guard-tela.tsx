@@ -31,7 +31,7 @@ export function AcessoNegado({ destino }: { destino?: { to: string; label: strin
         <h1 className="text-xl font-bold">Acesso negado</h1>
         <p className="text-sm text-muted-foreground">
           Você não tem permissão para abrir esta tela. Se precisar dela, peça ao administrador para liberar em
-          Cadastros → Login de acesso → Permissões.
+          Cadastro de usuários → Pessoas e usuários → Login e permissões.
         </p>
         {destino && (
           <Button asChild variant="outline">

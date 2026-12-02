@@ -488,3 +488,12 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   e a cada 5 minutos. Testado com dados simulados (desconto aparece sem sair e entrar).
 - O botão "Lançar venda retroativa" fica só em Vendas e notas (pedido antigo do Thiago), não no PDV de frente de loja.
 - Supabase CLI: `npx supabase` passou a baixar a 3.5.0, que não abre neste Windows (spawn UNKNOWN). Usar `npx -y supabase@3.0.0 ...`.
+- **Limite de desconto por colaborador (02/12):** migration `20261202000035_limite_desconto.sql` APLICADA: `permissoes_acoes.limite` (só na chave
+  `vendas.desconto`; vazio = sem limite), `limite_desconto_pct()` e a trava `trg_limite_desconto` (constraint trigger adiada: no fim da venda soma o
+  desconto dos itens + o da venda e compara com o valor bruto; vale no PDV e na venda retroativa; vendas legado não passam). Ensaio como a VIVIANE com
+  limite 10: 5% e 10% passam, 15% bloqueia ("Desconto de 15% passa do seu limite de 10%"). Ninguém tem limite ainda (comportamento igual ao de antes).
+  Editor de permissões: campo "até __ %" ao lado de "Dar desconto na venda". PDV: mostra "Desconto X% · seu limite Y%", trava antes de fechar e o
+  desconto por item agora também respeita a permissão (antes ficava liberado na tela).
+- **Cadastro de produtos × Cadastro de usuários (02/12):** migration `20261202000036_grupos_cadastro_produtos_usuarios.sql` APLICADA (só nomes e
+  ordem dos grupos `pdv.produtos` e `pdv.cadastros`). Menu com dois grupos: "Cadastro de produtos" (Produtos e abas) e "Cadastro de usuários"
+  (Pessoas e usuários, Empresas). Ninguém ganhou nem perdeu acesso: as telas e os códigos continuam os mesmos.

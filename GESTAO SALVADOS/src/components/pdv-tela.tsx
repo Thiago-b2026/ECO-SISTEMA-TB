@@ -52,8 +52,9 @@ export function PdvTela() {
   const [resultados, setResultados] = useState<ProdutoPdv[]>([]);
   const [carrinho, setCarrinho] = useState<ItemCarrinho[]>([]);
   const [descontoVenda, setDescontoVenda] = useState("");
-  const { podeAcao } = usePermissoes();
+  const { podeAcao, limiteDesconto } = usePermissoes();
   const podeDesconto = podeAcao("vendas.desconto");
+  const limite = limiteDesconto();
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
   const [formas, setFormas] = useState<FormaCad[]>(FORMAS.map((f) => ({ id: f.id, nome: f.label, tipo: f.id })));
   const [meios, setMeios] = useState<MeioCad[]>([]);
@@ -88,6 +89,11 @@ export function PdvTela() {
 
   const subtotal = useMemo(() => arred(carrinho.reduce((s, i) => s + i.preco * i.quantidade - i.desconto, 0)), [carrinho]);
   const desc = Math.min(lerNumero(descontoVenda) ?? 0, subtotal);
+  // desconto total (itens + venda) em % do valor bruto: é o que o banco confere contra o limite do colaborador
+  const bruto = useMemo(() => carrinho.reduce((s, i) => s + i.preco * i.quantidade, 0), [carrinho]);
+  const descTotal = arred(carrinho.reduce((s, i) => s + i.desconto, 0) + desc);
+  const pctDesc = bruto > 0 ? Math.round((descTotal / bruto) * 10000) / 100 : 0;
+  const passouLimite = descTotal > 0 && pctDesc > limite;
   const total = arred(subtotal - desc);
   const pago = arred(pagamentos.reduce((s, p) => s + p.valor, 0));
   const falta = arred(Math.max(total - pago, 0));
@@ -147,6 +153,7 @@ export function PdvTela() {
   async function finalizar() {
     if (!filtroLoja || carrinho.length === 0) return;
     if (falta > 0) return toast.error(`Falta receber ${fmtBRL(falta)}.`);
+    if (passouLimite) return toast.error(limite === 0 ? "Você não tem permissão para dar desconto. Peça a um gerente." : `Desconto de ${String(pctDesc).replace(".", ",")}% passa do seu limite de ${String(limite).replace(".", ",")}%. Peça a um gerente.`);
     setFinalizando(true);
     const { data, error } = await supabase.rpc("finalizar_venda", {
       _loja_id: filtroLoja,
@@ -225,7 +232,7 @@ export function PdvTela() {
                       </div>
                     </td>
                     <td className="py-2 text-right"><input defaultValue={i.preco.toFixed(2).replace(".", ",")} onBlur={(e) => alterar(i.id, { preco: lerNumero(e.target.value) ?? i.preco })} className="h-8 w-20 rounded border bg-background px-1 text-right" /></td>
-                    <td className="py-2 text-right"><input defaultValue="" placeholder="0" onBlur={(e) => alterar(i.id, { desconto: Math.min(lerNumero(e.target.value) ?? 0, i.preco * i.quantidade) })} className="h-8 w-16 rounded border bg-background px-1 text-right" /></td>
+                    <td className="py-2 text-right"><input defaultValue="" placeholder={podeDesconto ? "0" : "—"} disabled={!podeDesconto} title={podeDesconto ? "" : "Você não tem permissão para dar desconto"} onBlur={(e) => alterar(i.id, { desconto: Math.min(lerNumero(e.target.value) ?? 0, i.preco * i.quantidade) })} className="h-8 w-16 rounded border bg-background px-1 text-right disabled:opacity-50" /></td>
                     <td className="py-2 text-right font-semibold whitespace-nowrap">{fmtBRL(i.preco * i.quantidade - i.desconto)}</td>
                     <td className="py-2 text-right"><Button size="icon" variant="ghost" onClick={() => setCarrinho((c) => c.filter((x) => x.id !== i.id))}><Trash2 className="text-destructive" /></Button></td>
                   </tr>
@@ -238,6 +245,11 @@ export function PdvTela() {
 
       <Card className="p-4 space-y-3 h-fit lg:sticky lg:top-4">
         <div className="flex justify-between text-sm"><span>Subtotal</span><span>{fmtBRL(subtotal)}</span></div>
+        {podeDesconto && limite < 100 && (
+          <div className={cn("text-xs", passouLimite ? "font-semibold text-destructive" : "text-muted-foreground")}>
+            Desconto {String(pctDesc).replace(".", ",")}% · seu limite: {String(limite).replace(".", ",")}%{passouLimite ? " (passou)" : ""}
+          </div>
+        )}
         <div className="flex items-center justify-between gap-2 text-sm"><span>Desconto (R$)</span><Input value={descontoVenda} onChange={(e) => setDescontoVenda(e.target.value)} className="h-8 w-28 text-right" placeholder={podeDesconto ? "0,00" : "sem permissão"} disabled={!podeDesconto} title={podeDesconto ? "" : "Você não tem permissão para dar desconto"} /></div>
         <div className="flex justify-between border-t pt-2 text-2xl font-bold"><span>Total</span><span>{fmtBRL(total)}</span></div>
 

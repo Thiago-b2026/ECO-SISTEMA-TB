@@ -20,23 +20,27 @@ const ACOES: { id: Acao; nome: string }[] = [
   { id: "ver", nome: "Ver" }, { id: "inserir", nome: "Inserir" }, { id: "editar", nome: "Editar" }, { id: "excluir", nome: "Excluir" },
 ];
 
-interface Snapshot { modulos: MapaModulos; acoes: MapaAcoes; lojas: string[]; telas: MapaTelas }
+interface Snapshot { modulos: MapaModulos; acoes: MapaAcoes; lojas: string[]; telas: MapaTelas; limiteDesconto: string }
 interface Leitura { snap: Snapshot; semTelas: boolean; telasIndisponiveis: boolean }
 
 async function lerPermissoes(userId: string): Promise<Leitura> {
   const [a, b, c, d] = await Promise.all([
     supabase.from("permissoes").select("modulo, ver, inserir, editar, excluir").eq("user_id", userId),
-    supabase.from("permissoes_acoes").select("chave, permitido").eq("user_id", userId),
+    supabase.from("permissoes_acoes").select("chave, permitido, limite").eq("user_id", userId),
     supabase.from("usuario_lojas").select("loja_id").eq("user_id", userId),
     supabase.from("usuario_telas").select("tela_codigo, permitido").eq("user_id", userId),
   ]);
   const modulos = mapaLiberado();
   for (const l of (a.data ?? []) as LinhaPermissao[]) modulos[l.modulo] = l;
   const acoes = acoesLiberadas();
-  for (const f of (b.data ?? []) as { chave: ChaveAcao; permitido: boolean }[]) acoes[f.chave] = f.permitido;
+  let limiteDesconto = "";
+  for (const f of (b.data ?? []) as { chave: ChaveAcao; permitido: boolean; limite: number | null }[]) {
+    acoes[f.chave] = f.permitido;
+    if (f.chave === "vendas.desconto" && f.limite != null) limiteDesconto = String(Number(f.limite)).replace(".", ",");
+  }
   const linhasTelas = (d.data ?? []) as { tela_codigo: string; permitido: boolean }[];
   return {
-    snap: { modulos, acoes, lojas: (c.data ?? []).map((x) => x.loja_id as string), telas: mapaDeLinhas(linhasTelas) },
+    snap: { modulos, acoes, lojas: (c.data ?? []).map((x) => x.loja_id as string), telas: mapaDeLinhas(linhasTelas), limiteDesconto },
     semTelas: !d.error && linhasTelas.length === 0,
     telasIndisponiveis: !!d.error,
   };
@@ -142,7 +146,11 @@ export function PermissoesDialog({ userId, nome, papel, outros, onClose, onSalvo
     const erros: string[] = [];
     const r1 = await supabase.from("permissoes").upsert(Object.values(atual.modulos).map((l) => ({ ...l, user_id: userId, updated_at: agora })));
     if (r1.error) erros.push(r1.error.message);
-    const r2 = await supabase.from("permissoes_acoes").upsert(Object.entries(atual.acoes).map(([chave, permitido]) => ({ user_id: userId, chave, permitido, updated_at: agora })));
+    const lim = atual.limiteDesconto.trim() ? Number(atual.limiteDesconto.replace(",", ".")) : null;
+    if (lim != null && !(lim >= 0 && lim <= 100)) { setSalvando(false); return toast.error("Limite de desconto: use um número de 0 a 100."); }
+    const r2 = await supabase.from("permissoes_acoes").upsert(Object.entries(atual.acoes).map(([chave, permitido]) => ({
+      user_id: userId, chave, permitido, updated_at: agora, limite: chave === "vendas.desconto" ? lim : null,
+    })));
     if (r2.error) erros.push(r2.error.message);
     if (!telasIndisponiveis) {
       const r3 = await supabase.from("usuario_telas").upsert(TELAS_EDITAVEIS.map((t) => ({ user_id: userId, tela_codigo: t.codigo, permitido: !!atual.telas[t.codigo] })));
@@ -154,7 +162,7 @@ export function PermissoesDialog({ userId, nome, papel, outros, onClose, onSalvo
     if (tiradas.length) { const r = await supabase.from("usuario_lojas").delete().eq("user_id", userId).in("loja_id", tiradas); if (r.error) erros.push(r.error.message); }
     setSalvando(false);
     if (erros.length) return toast.error(erros.join(" · "));
-    toast.success(`Permissões de ${nome} salvas. Valem no próximo acesso dele(a) ou ao apertar F5.`);
+    toast.success(`Permissões de ${nome} salvas. Valem em até 5 minutos, ou quando ele(a) voltar para a janela do sistema.`);
     setOriginal(structuredClone(atual));
     onSalvo?.();
   }
@@ -296,7 +304,24 @@ export function PermissoesDialog({ userId, nome, papel, outros, onClose, onSalvo
                           <div className="flex items-center gap-1.5 text-sm font-medium">{a.nome}{a.risco && <span className="rounded bg-warning/20 px-1 text-[10px] font-semibold uppercase">sensível</span>}</div>
                           <div className="text-xs text-muted-foreground">{a.desc}</div>
                         </div>
-                        <Switch checked={atual.acoes[a.id]} onChange={(v) => flag(a.id, v)} label={a.nome} />
+                        <div className="flex shrink-0 items-center gap-2">
+                          {a.id === "vendas.desconto" && atual.acoes[a.id] && !admin && (
+                            <span className="flex items-center gap-1 text-xs text-muted-foreground" onClick={(e) => e.preventDefault()}>
+                              até
+                              <input
+                                value={atual.limiteDesconto}
+                                onChange={(e) => setAtual((s) => (s ? { ...s, limiteDesconto: e.target.value.replace(/[^\d,.]/g, "") } : s))}
+                                inputMode="decimal"
+                                placeholder="sem"
+                                aria-label="Limite de desconto em %"
+                                title="Desconto máximo na venda, em % (vazio = sem limite)"
+                                className="h-7 w-14 rounded border bg-background px-1 text-right text-sm text-foreground"
+                              />
+                              %
+                            </span>
+                          )}
+                          <Switch checked={atual.acoes[a.id]} onChange={(v) => flag(a.id, v)} label={a.nome} />
+                        </div>
                       </label>
                     ))}
                   </div>

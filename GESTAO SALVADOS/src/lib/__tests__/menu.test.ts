@@ -8,27 +8,28 @@ const grupos = (liberadas: Set<string>) => montarMenu(visiveisPara(liberadas)).f
 const TUDO = new Set(TELAS.map((t) => t.codigo));
 const PAPEIS = ["gerente", "vendedor", "estoquista"] as const;
 
-describe("menu do PDV: DASHBOARD, PDV · FRENTE DE LOJA, CADASTROS, FINANCEIRO, CRM E WHATSAPP", () => {
-  it("os grupos do menu existem nas permissões (banco) com o mesmo nome; Produtos virou item de Cadastros", () => {
+describe("menu do PDV: DASHBOARD, PDV · FRENTE DE LOJA, CADASTRO DE PRODUTOS, CADASTRO DE USUÁRIOS, FINANCEIRO, CRM E WHATSAPP", () => {
+  it("os grupos do menu existem nas permissões (banco) com o mesmo nome; cadastro de produtos separado do de usuários", () => {
     const doBanco = GRUPOS.filter((g) => g.sistema === "pdv");
     for (const g of GRUPOS_MENU) expect(doBanco.find((b) => b.codigo === g.codigo)?.nome, g.codigo).toBe(g.nome);
-    expect(GRUPOS_MENU.map((g) => g.codigo)).toEqual(["dashboard", "frente", "cadastros", "financeiro", "crm"]);
+    expect(GRUPOS_MENU.map((g) => g.codigo)).toEqual(["dashboard", "frente", "produtos", "cadastros", "financeiro", "crm"]);
   });
 
-  it("cada tela do menu está no mesmo grupo das permissões (as telas de Produtos ficam em Cadastros)", () => {
+  it("cada tela do menu está no mesmo grupo das permissões", () => {
     for (const n of NAV.filter((x) => x.tela && x.grupo)) {
       const g = TELAS.find((t) => t.codigo === n.tela)!.grupo;
-      expect(n.grupo, n.to).toBe(g === "produtos" ? "cadastros" : g);
+      expect(n.grupo, n.to).toBe(g);
     }
   });
 
-  it("admin vê os 5 grupos na ordem combinada, com as subtelas certas", () => {
+  it("admin vê os 6 grupos na ordem combinada, com as subtelas certas", () => {
     const gs = grupos(TUDO);
-    expect(gs.map((b) => b.nome)).toEqual(["Dashboard", "PDV · Frente de loja", "Cadastros", "Financeiro", "CRM e WhatsApp"]);
+    expect(gs.map((b) => b.nome)).toEqual(["Dashboard", "PDV · Frente de loja", "Cadastro de produtos", "Cadastro de usuários", "Financeiro", "CRM e WhatsApp"]);
     const itens = (nome: string) => gs.find((b) => b.nome === nome)!.itens.map((i) => i.label);
     expect(itens("Dashboard")).toEqual(["Dashboard"]); // Relatórios virou aba dentro do Dashboard
     expect(itens("PDV · Frente de loja")).toEqual(["PDV", "Vendas e notas"]);
-    expect(itens("Cadastros")).toEqual(["Produtos", "Pessoas", "Empresas"]);
+    expect(itens("Cadastro de produtos")).toEqual(["Produtos"]);
+    expect(itens("Cadastro de usuários")).toEqual(["Pessoas e usuários", "Empresas"]);
     expect(itens("Financeiro")).toEqual(["Financeiro", "Movimentações de caixa", "Formas e meios de pagamento", "Contas bancárias", "Plano de contas"]);
     expect(itens("CRM e WhatsApp")).toEqual(["CRM"]);
   });
@@ -42,9 +43,9 @@ describe("menu do PDV: DASHBOARD, PDV · FRENTE DE LOJA, CADASTROS, FINANCEIRO, 
     expect(itemDaRota("/lotes/123")?.tela).toBe("pdv.lotes"); // detalhe do lote continua com a trava da tela Lotes
   });
 
-  it("estoquista vê CADASTROS → Produtos com as abas dele; vendedor vê só a aba CADASTRO", () => {
+  it("estoquista vê CADASTRO DE PRODUTOS → Produtos com as abas dele; vendedor vê só a aba CADASTRO", () => {
     const est = telasLegado("estoquista", () => true);
-    expect(grupos(est).map((b) => b.nome)).toEqual(["Dashboard", "Cadastros"]);
+    expect(grupos(est).map((b) => b.nome)).toEqual(["Dashboard", "Cadastro de produtos"]);
     expect(abasLiberadas(ABAS_PRODUTOS, perm(est)).map((a) => a.aba)).toEqual(ABAS_PRODUTOS.filter((a) => est.has(a.tela)).map((a) => a.aba));
     const vend = telasLegado("vendedor", () => true);
     expect(abasLiberadas(ABAS_PRODUTOS, perm(vend)).map((a) => a.aba)).toEqual(["cadastro"]);

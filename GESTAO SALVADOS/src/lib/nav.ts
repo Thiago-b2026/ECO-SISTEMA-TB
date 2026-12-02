@@ -19,7 +19,6 @@ import {
   ListTree,
   Gauge,
   MessagesSquare,
-  FolderOpen,
   type LucideIcon,
 } from "lucide-react";
 import type { AppRole } from "@/lib/auth";
@@ -47,7 +46,7 @@ export interface NavItem {
 /** Portal do Ecossistema TB: é lá que se escolhe o sistema (clicar em "Eco Sistema TB" no menu leva para ele). */
 export const PORTAL_URL = "https://portal-grupotb.vercel.app";
 
-export type GrupoMenu = "dashboard" | "frente" | "cadastros" | "financeiro" | "crm";
+export type GrupoMenu = "dashboard" | "frente" | "produtos" | "cadastros" | "financeiro" | "crm";
 
 export type AbaProdutos = "cadastro" | "mercadologico" | "lotes" | "etiquetas" | "transferencias";
 
@@ -67,7 +66,8 @@ export const ABAS_PRODUTOS: { aba: AbaProdutos; nome: string; tela: string; modu
 export const GRUPOS_MENU: { codigo: GrupoMenu; nome: string; icon: LucideIcon }[] = [
   { codigo: "dashboard", nome: "Dashboard", icon: Gauge },
   { codigo: "frente", nome: "PDV · Frente de loja", icon: ShoppingCart },
-  { codigo: "cadastros", nome: "Cadastros", icon: FolderOpen },
+  { codigo: "produtos", nome: "Cadastro de produtos", icon: Package },
+  { codigo: "cadastros", nome: "Cadastro de usuários", icon: Users },
   { codigo: "financeiro", nome: "Financeiro", icon: Landmark },
   { codigo: "crm", nome: "CRM e WhatsApp", icon: MessagesSquare },
 ];
@@ -89,9 +89,10 @@ export const NAV: NavItem[] = [
   { to: "/pdv", label: "PDV", icon: ShoppingCart, roles: ["admin", "gerente", "vendedor"], fase: 1, grupo: "frente", modulo: "vendas", tela: "pdv.pdv" },
   { to: "/vendas", label: "Vendas e notas", icon: ListOrdered, roles: ["admin", "gerente", "vendedor"], fase: 1, grupo: "frente", modulo: "vendas", tela: "pdv.vendas" },
 
-  // CADASTROS (Produtos é uma tela com abas: Cadastro, Mercadológico, Lotes, Etiquetas, Transferências)
-  { to: "/produtos", label: "Produtos", icon: Package, roles: TODOS, fase: 1, grupo: "cadastros", tela: "pdv.produtos", abas: ABAS_PRODUTOS },
-  { to: "/pessoas", label: "Pessoas", icon: Contact, roles: ["admin"], fase: 1, grupo: "cadastros", modulo: "pessoas", tela: "pdv.pessoas" },
+  // CADASTRO DE PRODUTOS (Produtos é uma tela com abas: Cadastro, Mercadológico, Lotes, Etiquetas, Transferências)
+  { to: "/produtos", label: "Produtos", icon: Package, roles: TODOS, fase: 1, grupo: "produtos", tela: "pdv.produtos", abas: ABAS_PRODUTOS },
+  // CADASTRO DE USUÁRIOS (pessoas, login de acesso e permissões, empresas)
+  { to: "/pessoas", label: "Pessoas e usuários", icon: Contact, roles: ["admin"], fase: 1, grupo: "cadastros", modulo: "pessoas", tela: "pdv.pessoas" },
   { to: "/lojas", label: "Empresas", icon: Building2, roles: ["admin"], fase: 0, grupo: "cadastros", tela: "pdv.lojas" },
 
   // FINANCEIRO

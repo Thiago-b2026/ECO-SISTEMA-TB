@@ -60,12 +60,12 @@ export const SISTEMAS: Sistema[] = [
 export const SISTEMA_ATUAL: CodigoSistema = "pdv";
 
 export const GRUPOS: Grupo[] = [
-  // PDV: mesma organização do menu novo (Dashboard, PDV · Frente de loja, Produtos, Financeiro, Cadastros, CRM e WhatsApp)
+  // PDV: mesma organização do menu (Dashboard, PDV · Frente de loja, Cadastro de produtos, Cadastro de usuários, Financeiro, CRM e WhatsApp)
   { sistema: "pdv", codigo: "dashboard", nome: "Dashboard", ordem: 10 },
   { sistema: "pdv", codigo: "frente", nome: "PDV · Frente de loja", ordem: 20 },
-  { sistema: "pdv", codigo: "produtos", nome: "Produtos", ordem: 30 },
+  { sistema: "pdv", codigo: "produtos", nome: "Cadastro de produtos", ordem: 30 },
+  { sistema: "pdv", codigo: "cadastros", nome: "Cadastro de usuários", ordem: 35 },
   { sistema: "pdv", codigo: "financeiro", nome: "Financeiro", ordem: 40 },
-  { sistema: "pdv", codigo: "cadastros", nome: "Cadastros", ordem: 50 },
   { sistema: "pdv", codigo: "crm", nome: "CRM e WhatsApp", ordem: 60 },
   { sistema: "portal", codigo: "acessos", nome: "Acessos", ordem: 10 },
   { sistema: "rh", codigo: "lancamentos", nome: "Lançamentos", ordem: 10 },
