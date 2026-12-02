@@ -92,8 +92,7 @@ export const NAV: NavItem[] = [
   // CADASTRO DE PRODUTOS (Produtos é uma tela com abas: Cadastro, Mercadológico, Lotes, Etiquetas, Transferências)
   { to: "/produtos", label: "Produtos", icon: Package, roles: TODOS, fase: 1, grupo: "produtos", tela: "pdv.produtos", abas: ABAS_PRODUTOS },
   // CADASTRO DE USUÁRIOS (pessoas, login de acesso e permissões, empresas)
-  { to: "/pessoas", label: "Cadastro de pessoas", icon: Contact, roles: ["admin"], fase: 1, grupo: "cadastros", modulo: "pessoas", tela: "pdv.pessoas" },
-  { to: "/cadastro-usuarios", label: "Cadastro de usuário", icon: UserCog, roles: ["admin"], fase: 1, grupo: "cadastros", modulo: "pessoas", tela: "pdv.usuarios" },
+  { to: "/pessoas", label: "Cadastro", icon: Contact, roles: ["admin"], fase: 1, grupo: "cadastros", modulo: "pessoas", tela: "pdv.pessoas" },
   { to: "/lojas", label: "Empresas", icon: Building2, roles: ["admin"], fase: 0, grupo: "cadastros", tela: "pdv.lojas" },
 
   // FINANCEIRO
@@ -111,6 +110,7 @@ export const NAV: NavItem[] = [
   { to: "/lotes", label: "Lotes", icon: Boxes, roles: ["admin", "gerente", "estoquista"], fase: 1, oculto: true, modulo: "lotes", tela: "pdv.lotes" },
   { to: "/etiquetas", label: "Etiquetas", icon: Tag, roles: GESTOR, fase: 1, oculto: true, modulo: "produtos", tela: "pdv.etiquetas" },
   { to: "/transferencias", label: "Transferências", icon: ArrowRightLeft, roles: ["admin", "gerente", "estoquista"], fase: 1, oculto: true, modulo: "produtos", tela: "pdv.transferencias" },
+  { to: "/cadastro-usuarios", label: "Usuários (login)", icon: UserCog, roles: ["admin"], fase: 1, oculto: true, modulo: "pessoas", tela: "pdv.usuarios" },
   { to: "/usuarios", label: "Login de acesso", icon: Users, roles: ["admin"], fase: 1, oculto: true, tela: "pdv.login_acesso" },
   { to: "/mercado-livre", label: "Mercado Livre", icon: Store, roles: ["admin", "gerente", "estoquista"], fase: 1, oculto: true, tela: "pdv.mercado_livre" },
   { to: "/conta", label: "Minha conta", icon: UserCog, roles: TODOS, fase: 0, oculto: true },

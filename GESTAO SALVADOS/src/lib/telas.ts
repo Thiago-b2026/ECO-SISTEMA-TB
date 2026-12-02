@@ -106,8 +106,8 @@ export const TELAS: Tela[] = [
   { codigo: "pdv.contas_bancarias", nome: "Contas bancárias", sistema: "pdv", grupo: "financeiro", rota: "/contas-bancarias", area: "cadastros_financeiros", perfis: GESTOR },
   { codigo: "pdv.plano_contas", nome: "Plano de contas", sistema: "pdv", grupo: "financeiro", rota: "/plano-contas", area: "cadastros_financeiros", perfis: GESTOR },
   { codigo: "pdv.lojas", nome: "Empresas", sistema: "pdv", grupo: "cadastros", rota: "/lojas", somenteAdmin: true, perfis: ["admin"] },
-  { codigo: "pdv.pessoas", nome: "Cadastro de pessoas", sistema: "pdv", grupo: "cadastros", rota: "/pessoas", area: "pessoas", perfis: ["admin"] },
-  { codigo: "pdv.usuarios", nome: "Cadastro de usuário", sistema: "pdv", grupo: "cadastros", rota: "/cadastro-usuarios", area: "pessoas", perfis: ["admin"] },
+  { codigo: "pdv.pessoas", nome: "Cadastro (clientes, fornecedores, funcionários)", sistema: "pdv", grupo: "cadastros", rota: "/pessoas", area: "pessoas", perfis: ["admin"] },
+  { codigo: "pdv.usuarios", nome: "Cadastro: ver usuários e login", sistema: "pdv", grupo: "cadastros", rota: "/cadastro-usuarios", area: "pessoas", perfis: ["admin"] },
   { codigo: "pdv.login_acesso", nome: "Login de acesso", sistema: "pdv", grupo: "cadastros", rota: "/usuarios", somenteAdmin: true, perfis: ["admin"] },
   { codigo: "pdv.crm", nome: "CRM", sistema: "pdv", grupo: "crm", rota: "/crm", area: "crm", perfis: VENDA },
   // Gestão RH (outro site, mesmo login). Antes: quem era membro de uma empresa do RH via estas telas.

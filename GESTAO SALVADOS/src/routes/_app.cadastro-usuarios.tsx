@@ -1,8 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { PaginaPessoas } from "@/components/pagina-pessoas";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 
-// CADASTRO DE USUÁRIOS → Cadastro de usuário: quem tem login de acesso (tela pdv.usuarios).
-// Criar login e dar permissões continua só com o admin (aba LOGIN E PERMISSÕES da pessoa).
+// Endereço da antiga tela separada "Cadastro de usuário": agora é o filtro "Usuários (login)" dentro do Cadastro.
 export const Route = createFileRoute("/_app/cadastro-usuarios")({
-  component: () => <PaginaPessoas modo="usuarios" />,
+  component: () => <Navigate to="/pessoas" search={{ filtro: "usuario" }} replace />,
 });

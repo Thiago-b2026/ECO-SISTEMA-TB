@@ -517,3 +517,13 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - Importação de produtos: **Relatório dos duplicados** (.xlsx) na prévia e depois de importar. Lista os já cadastrados
   (SKU, preço do cadastro mantido x preço da planilha não usado, estoque antes, quantidade somada, estoque depois,
   situação/erro) e os repetidos na própria planilha (juntados). Do já cadastrado só a quantidade é aproveitada.
+
+### 02/12/2026 (cont.) — Cadastro numa tela só; venda retroativa com limite em meses
+- Desfeita a tela separada "Cadastro de usuário": o menu tem só **Cadastro** (/pessoas) com filtros Todos, Clientes,
+  Fornecedores, Funcionários e **Usuários (login)**; o que a pessoa é se marca por flag no cadastro. A tela
+  `pdv.usuarios` virou só a permissão "Cadastro: ver usuários e login" (mostra o filtro Usuários). /cadastro-usuarios e
+  /usuarios abrem /pessoas?filtro=usuario. `pagina-pessoas.tsx` removido.
+- Venda retroativa: limite em MESES por pessoa (`permissoes_acoes.limite` da ação vendas.retroativa; vazio = sem
+  limite; admin sem limite). Editor de permissões: "até [N] meses" ao lado da chave. Banco:
+  `limite_retroativa_meses()`, `inicio_retroativa(meses)` e `lancar_venda_retroativa` reescrita (era fixo 30 dias).
+  Quem já tinha a permissão ficou com 1 mês. Migration 0038 APLICADA. Front: `inicioRetroativa()` em sale-datetime.

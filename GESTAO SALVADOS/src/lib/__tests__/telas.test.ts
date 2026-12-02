@@ -22,7 +22,9 @@ const SQL27 = readFileSync(resolve(process.cwd(), "supabase/migrations/202611150
 const SQL36 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261202000036_grupos_cadastro_produtos_usuarios.sql"), "utf8");
 // tela nova "Cadastro de usuário" (pdv.usuarios) separada de "Cadastro de pessoas" (0037)
 const SQL37 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261202000037_tela_cadastro_usuario.sql"), "utf8");
-const SQL = `${SQL17}\n${SQL18}\n${SQL23}\n${SQL24}\n${SQL25}\n${SQL26}\n${SQL27}\n${SQL36}\n${SQL37}`;
+// Cadastro numa tela só: nomes das telas pdv.pessoas e pdv.usuarios (0038)
+const SQL38 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261202000038_cadastro_unico_retroativa_meses.sql"), "utf8");
+const SQL = `${SQL17}\n${SQL18}\n${SQL23}\n${SQL24}\n${SQL25}\n${SQL26}\n${SQL27}\n${SQL36}\n${SQL37}\n${SQL38}`;
 const CONF18 = readFileSync(resolve(process.cwd(), "supabase/scripts/conferir_portal_antes.sql"), "utf8");
 const CONFERIR = readFileSync(resolve(process.cwd(), "supabase/scripts/conferir_telas_antes.sql"), "utf8");
 const CATALOGO = JSON.parse(readFileSync(resolve(process.cwd(), "../MEU SUPERVISOR/sistemas.json"), "utf8")) as { sistemas: { codigo?: string; nome: string }[] };
@@ -163,7 +165,7 @@ describe("catálogo", () => {
     const doSql = [...SQL.matchAll(/^\s+\('([a-z_]+\.[a-z_]+)',\s+'[^']+',\s+'([a-z]+)',\s+'([a-z]+)',\s+'[^']+',\s+\d+,\s+(true|false)\)/gm)];
     expect(doSql.map((m) => m[1]).sort()).toEqual(TELAS.map((t) => t.codigo).sort());
     const corte = (sql: string) => sql.slice(sql.indexOf("-- REGRUPAMENTO_PDV"), sql.indexOf("-- FIM_REGRUPAMENTO_PDV"));
-    const bloco = `${corte(SQL18)}\n${corte(SQL37)}`;
+    const bloco = `${corte(SQL18)}\n${corte(SQL37)}\n${corte(SQL38)}`;
     const novoGrupo = new Map([...bloco.matchAll(/\('(pdv\.[a-z_]+)',\s+'([a-z]+)',\s+'([^']+)',\s+\d+\)/g)].map((m) => [m[1], { grupo: m[2], nome: m[3] }]));
     expect([...novoGrupo.keys()].sort()).toEqual(TELAS.filter((t) => t.sistema === "pdv").map((t) => t.codigo).sort());
     for (const m of doSql) {

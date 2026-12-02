@@ -20,7 +20,7 @@ const ACOES: { id: Acao; nome: string }[] = [
   { id: "ver", nome: "Ver" }, { id: "inserir", nome: "Inserir" }, { id: "editar", nome: "Editar" }, { id: "excluir", nome: "Excluir" },
 ];
 
-interface Snapshot { modulos: MapaModulos; acoes: MapaAcoes; lojas: string[]; telas: MapaTelas; limiteDesconto: string }
+interface Snapshot { modulos: MapaModulos; acoes: MapaAcoes; lojas: string[]; telas: MapaTelas; limiteDesconto: string; limiteRetroativa: string }
 interface Leitura { snap: Snapshot; semTelas: boolean; telasIndisponiveis: boolean }
 
 async function lerPermissoes(userId: string): Promise<Leitura> {
@@ -34,13 +34,15 @@ async function lerPermissoes(userId: string): Promise<Leitura> {
   for (const l of (a.data ?? []) as LinhaPermissao[]) modulos[l.modulo] = l;
   const acoes = acoesLiberadas();
   let limiteDesconto = "";
+  let limiteRetroativa = "";
   for (const f of (b.data ?? []) as { chave: ChaveAcao; permitido: boolean; limite: number | null }[]) {
     acoes[f.chave] = f.permitido;
     if (f.chave === "vendas.desconto" && f.limite != null) limiteDesconto = String(Number(f.limite)).replace(".", ",");
+    if (f.chave === "vendas.retroativa" && f.limite != null) limiteRetroativa = String(Math.ceil(Number(f.limite)));
   }
   const linhasTelas = (d.data ?? []) as { tela_codigo: string; permitido: boolean }[];
   return {
-    snap: { modulos, acoes, lojas: (c.data ?? []).map((x) => x.loja_id as string), telas: mapaDeLinhas(linhasTelas), limiteDesconto },
+    snap: { modulos, acoes, lojas: (c.data ?? []).map((x) => x.loja_id as string), telas: mapaDeLinhas(linhasTelas), limiteDesconto, limiteRetroativa },
     semTelas: !d.error && linhasTelas.length === 0,
     telasIndisponiveis: !!d.error,
   };
@@ -148,8 +150,10 @@ export function PermissoesDialog({ userId, nome, papel, outros, onClose, onSalvo
     if (r1.error) erros.push(r1.error.message);
     const lim = atual.limiteDesconto.trim() ? Number(atual.limiteDesconto.replace(",", ".")) : null;
     if (lim != null && !(lim >= 0 && lim <= 100)) { setSalvando(false); return toast.error("Limite de desconto: use um número de 0 a 100."); }
+    const meses = atual.limiteRetroativa.trim() ? Number(atual.limiteRetroativa) : null;
+    if (meses != null && !(Number.isInteger(meses) && meses >= 1 && meses <= 120)) { setSalvando(false); return toast.error("Venda retroativa: informe de 1 a 120 meses (ou deixe vazio para sem limite)."); }
     const r2 = await supabase.from("permissoes_acoes").upsert(Object.entries(atual.acoes).map(([chave, permitido]) => ({
-      user_id: userId, chave, permitido, updated_at: agora, limite: chave === "vendas.desconto" ? lim : null,
+      user_id: userId, chave, permitido, updated_at: agora, limite: chave === "vendas.desconto" ? lim : chave === "vendas.retroativa" ? meses : null,
     })));
     if (r2.error) erros.push(r2.error.message);
     if (!telasIndisponiveis) {
@@ -318,6 +322,21 @@ export function PermissoesDialog({ userId, nome, papel, outros, onClose, onSalvo
                                 className="h-7 w-14 rounded border bg-background px-1 text-right text-sm text-foreground"
                               />
                               %
+                            </span>
+                          )}
+                          {a.id === "vendas.retroativa" && atual.acoes[a.id] && !admin && (
+                            <span className="flex items-center gap-1 text-xs text-muted-foreground" onClick={(e) => e.preventDefault()}>
+                              até
+                              <input
+                                value={atual.limiteRetroativa}
+                                onChange={(e) => setAtual((s) => (s ? { ...s, limiteRetroativa: e.target.value.replace(/\D/g, "").slice(0, 3) } : s))}
+                                inputMode="numeric"
+                                placeholder="sem"
+                                aria-label="Limite da venda retroativa em meses"
+                                title="Quantos meses para trás pode lançar (vazio = sem limite)"
+                                className="h-7 w-12 rounded border bg-background px-1 text-right text-sm text-foreground"
+                              />
+                              {atual.limiteRetroativa === "1" ? "mês" : "meses"}
                             </span>
                           )}
                           <Switch checked={atual.acoes[a.id]} onChange={(v) => flag(a.id, v)} label={a.nome} />

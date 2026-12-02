@@ -29,7 +29,7 @@ export const MODULOS: { id: Modulo; nome: string; desc: string; grupo: string }[
 export const ACOES_ESPECIAIS: { id: ChaveAcao; nome: string; desc: string; grupo: string; risco?: boolean }[] = [
   { id: "vendas.desconto", nome: "Dar desconto na venda", desc: "sem isso, o PDV não aceita desconto · limite em % ao lado (vazio = sem limite)", grupo: "Vendas", risco: true },
   { id: "vendas.cancelar", nome: "Cancelar venda", desc: "estorna a venda e devolve o estoque", grupo: "Vendas", risco: true },
-  { id: "vendas.retroativa", nome: "Lançar venda retroativa", desc: "venda com data passada (até 30 dias), fora do caixa · desligada até você marcar", grupo: "Vendas", risco: true },
+  { id: "vendas.retroativa", nome: "Lançar venda retroativa", desc: "venda com data passada, fora do caixa · quantos meses para trás ao lado (vazio = sem limite) · desligada até você marcar", grupo: "Vendas", risco: true },
   { id: "caixa.sangria", nome: "Fazer sangria", desc: "retirar dinheiro do caixa", grupo: "Caixa", risco: true },
   { id: "caixa.suprimento", nome: "Fazer suprimento", desc: "colocar dinheiro (troco) no caixa", grupo: "Caixa" },
   { id: "produtos.alterar_preco", nome: "Alterar preço de venda", desc: "mudar o preço de um produto", grupo: "Estoque", risco: true },
@@ -88,6 +88,8 @@ interface Estado {
   podeAcao: (c: ChaveAcao) => boolean;
   /** Desconto máximo (% do valor bruto da venda): 100 = sem limite, 0 = sem permissão. O banco confere de novo. */
   limiteDesconto: () => number;
+  /** Venda retroativa: quantos meses para trás pode lançar. null = sem limite. O banco confere de novo. */
+  limiteRetroativaMeses: () => number | null;
   /** Pode ver a tela (código de src/lib/telas.ts)? */
   podeTela: (codigo: string | undefined) => boolean;
   /** Sistemas do ecossistema em que ele tem pelo menos uma tela (menu "Sistemas"). */
@@ -99,7 +101,7 @@ interface Estado {
   recarregar: () => Promise<void>;
 }
 const Ctx = createContext<Estado>({
-  pode: () => true, podeAcao: () => true, limiteDesconto: () => 100, podeTela: () => true, sistemas: [], carregandoTelas: false, modoLegado: false, recarregar: async () => {},
+  pode: () => true, podeAcao: () => true, limiteDesconto: () => 100, limiteRetroativaMeses: () => null, podeTela: () => true, sistemas: [], carregandoTelas: false, modoLegado: false, recarregar: async () => {},
 });
 
 export function PermissoesProvider({ children }: { children: ReactNode }) {
@@ -169,6 +171,11 @@ export function PermissoesProvider({ children }: { children: ReactNode }) {
     const l = flags.find((f) => f.chave === "vendas.desconto")?.limite;
     return l == null ? 100 : Number(l);
   };
+  const limiteRetroativaMeses = () => {
+    if (role === "admin") return null;
+    const l = flags.find((f) => f.chave === "vendas.retroativa")?.limite;
+    return l == null ? null : Math.ceil(Number(l));
+  };
   const efetivas = useMemo(
     () => (modoLegado ? telasLegado(role, (m) => pode(m, "ver")) : liberadas ?? new Set<string>()),
     [modoLegado, liberadas, role, linhas],
@@ -177,7 +184,7 @@ export function PermissoesProvider({ children }: { children: ReactNode }) {
   // Modo de segurança: admin vê todos os sistemas; os demais só o PDV (acesso antigo).
   const listaSistemas = modoLegado ? sistemasDoUsuario({ admin: role === "admin", liberadas: efetivas }) : sistemas;
   return (
-    <Ctx.Provider value={{ pode, podeAcao, limiteDesconto, podeTela, sistemas: listaSistemas, carregandoTelas: !modoLegado && liberadas === null, modoLegado, recarregar }}>
+    <Ctx.Provider value={{ pode, podeAcao, limiteDesconto, limiteRetroativaMeses, podeTela, sistemas: listaSistemas, carregandoTelas: !modoLegado && liberadas === null, modoLegado, recarregar }}>
       {children}
     </Ctx.Provider>
   );

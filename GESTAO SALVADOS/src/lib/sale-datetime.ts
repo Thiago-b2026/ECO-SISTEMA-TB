@@ -158,3 +158,12 @@ export function sortBySaleDateAsc<T extends { data_venda?: string | null; numero
     return Number(a.numero ?? 0) - Number(b.numero ?? 0);
   });
 }
+/** Venda retroativa: primeiro dia permitido = hoje (São Paulo) menos N meses ("AAAA-MM-DD"). Igual a inicio_retroativa() do banco. */
+export function inicioRetroativa(meses: number, hoje: string = formatLocalDateInput()): string {
+  const [a, m, d] = hoje.split("-").map(Number);
+  const total = a * 12 + (m - 1) - meses;
+  const ano = Math.floor(total / 12);
+  const mes = total % 12;
+  const ultimo = new Date(Date.UTC(ano, mes + 1, 0)).getUTCDate();
+  return `${ano}-${String(mes + 1).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
+}

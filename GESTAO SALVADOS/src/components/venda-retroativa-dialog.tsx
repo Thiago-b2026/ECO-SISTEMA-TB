@@ -1,4 +1,4 @@
-// Lançar venda retroativa: data e hora passadas (até 30 dias), fora do caixa, com motivo.
+// Lançar venda retroativa: data e hora passadas (até o limite de meses da pessoa, ou sem limite), fora do caixa, com motivo.
 // Só para quem o admin liberou ("Lançar venda retroativa" em Pessoas → Login e permissões). O banco confere tudo de novo.
 import { useEffect, useMemo, useState } from "react";
 import { History, Loader2, Plus, Search, Trash2 } from "lucide-react";
@@ -10,7 +10,8 @@ import { fetchAllRows } from "@/lib/fetch-all";
 import { FORMAS } from "@/lib/caixa";
 import { fmtBRL } from "@/lib/format";
 import { lerNumero } from "@/lib/precificacao";
-import { formatLocalDateInput, saleDateTimePartsToIso } from "@/lib/sale-datetime";
+import { formatLocalDateInput, inicioRetroativa, saleDateTimePartsToIso } from "@/lib/sale-datetime";
+import { usePermissoes } from "@/lib/permissoes";
 import { normalizarNome } from "@/lib/duplicados";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -20,8 +21,6 @@ import { Label } from "@/components/ui/label";
 interface ProdutoVenda { id: string; sku: string; titulo: string; codigo_barras: string | null; preco_venda: number; estoque_atual: number }
 interface Linha { produto: ProdutoVenda; qtd: string; preco: string }
 interface Pagamento { forma: (typeof FORMAS)[number]["id"]; valor: string }
-
-export const DIAS_RETROATIVA = 30;
 
 export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => void; onFeito: () => void }) {
   const { profile } = useAuth();
@@ -33,7 +32,10 @@ export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => voi
   const [desconto, setDesconto] = useState("");
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([{ forma: "dinheiro", valor: "" }]);
   const hoje = formatLocalDateInput();
-  const minimo = formatLocalDateInput(new Date(Date.now() - DIAS_RETROATIVA * 86400000));
+  const meses = usePermissoes().limiteRetroativaMeses();
+  /** primeiro dia permitido ("" = sem limite) */
+  const minimo = meses == null ? "" : inicioRetroativa(meses, hoje);
+  const fmtDia = (d: string) => d.split("-").reverse().join("/");
   const [data, setData] = useState("");
   const [hora, setHora] = useState("12:00");
   const [vendedor, setVendedor] = useState(profile?.nome ?? "");
@@ -72,7 +74,8 @@ export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => voi
   async function salvar() {
     if (!lojaId) return toast.error("Escolha a loja.");
     if (!data) return toast.error("Informe a data da venda.");
-    if (data < minimo || data > hoje) return toast.error(`A data precisa estar entre ${minimo.split("-").reverse().join("/")} e hoje.`);
+    if (data > hoje) return toast.error("A data não pode ser no futuro.");
+    if (minimo && data < minimo) return toast.error(`Seu limite é de ${meses} ${meses === 1 ? "mês" : "meses"} para trás: a data precisa ser a partir de ${fmtDia(minimo)}.`);
     if (linhas.length === 0) return toast.error("Adicione os produtos vendidos.");
     for (const l of linhas) {
       const q = lerNumero(l.qtd) ?? 0;
@@ -107,7 +110,7 @@ export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => voi
       <DialogContent className="max-h-[94vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><History className="size-5" /> Lançar venda retroativa</DialogTitle>
-          <DialogDescription>Até {DIAS_RETROATIVA} dias para trás. Baixa o estoque, aparece nos relatórios e no financeiro no dia da venda e não entra no caixa de hoje.</DialogDescription>
+          <DialogDescription>{meses == null ? "Sem limite de data para trás." : `Até ${meses} ${meses === 1 ? "mês" : "meses"} para trás (a partir de ${fmtDia(minimo)}).`} Baixa o estoque, aparece nos relatórios e no financeiro no dia da venda e não entra no caixa de hoje.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="grid gap-2 sm:grid-cols-3">
@@ -119,7 +122,7 @@ export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => voi
                 </select>
               </div>
             )}
-            <div><Label className="text-xs">Data da venda</Label><Input type="date" value={data} min={minimo} max={hoje} onChange={(e) => setData(e.target.value)} /></div>
+            <div><Label className="text-xs">Data da venda</Label><Input type="date" value={data} min={minimo || undefined} max={hoje} onChange={(e) => setData(e.target.value)} /></div>
             <div><Label className="text-xs">Hora</Label><Input type="time" value={hora} onChange={(e) => setHora(e.target.value)} /></div>
           </div>
 

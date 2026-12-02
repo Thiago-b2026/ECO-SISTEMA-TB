@@ -31,3 +31,14 @@ describe("motivoDataSuspeita", () => {
     expect(motivoDataSuspeita("2026-05-01 01:00:00+00", "2026-05-05 10:00:00+00")).toBe("antes_do_sistema");
   });
 });
+
+import { inicioRetroativa } from "@/lib/sale-datetime";
+describe("venda retroativa: limite em meses", () => {
+  it("volta N meses e respeita o último dia do mês, como o banco", () => {
+    expect(inicioRetroativa(1, "2026-12-02")).toBe("2026-11-02");
+    expect(inicioRetroativa(3, "2026-12-02")).toBe("2026-09-02");
+    expect(inicioRetroativa(12, "2026-01-15")).toBe("2025-01-15");
+    expect(inicioRetroativa(1, "2026-03-31")).toBe("2026-02-28");
+    expect(inicioRetroativa(2, "2026-01-10")).toBe("2025-11-10");
+  });
+});
