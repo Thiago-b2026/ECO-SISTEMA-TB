@@ -497,3 +497,9 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - **Cadastro de produtos × Cadastro de usuários (02/12):** migration `20261202000036_grupos_cadastro_produtos_usuarios.sql` APLICADA (só nomes e
   ordem dos grupos `pdv.produtos` e `pdv.cadastros`). Menu com dois grupos: "Cadastro de produtos" (Produtos e abas) e "Cadastro de usuários"
   (Pessoas e usuários, Empresas). Ninguém ganhou nem perdeu acesso: as telas e os códigos continuam os mesmos.
+- **Importar produtos por planilha (02/12):** Produtos → Cadastro ganhou "Planilha modelo" e "Importar planilha" (para quem pode cadastrar).
+  Modelo .xlsx (`baixarModeloProdutos`): Nome*, Preço de venda*, Quantidade, Código de barras, Grade, Custo, Categoria + aba "Como preencher".
+  Leitura (`src/lib/importar-produtos.ts`): acha as colunas pelo título (aceita outra ordem), valida nome/preço, junta repetidos da planilha
+  (mesmo nome ou código, mesma grade, soma a quantidade) e marca o que já existe na loja. Prévia com Novo / Já cadastrado / Erro; opção de somar
+  a quantidade nos já cadastrados (`movimentar_estoque` entrada). Os novos entram pela `criar_produto` (mesmas travas do Produto avulso).
+  Sem migration. Testado com dados simulados no navegador (modelo → preencher → prévia → importar).

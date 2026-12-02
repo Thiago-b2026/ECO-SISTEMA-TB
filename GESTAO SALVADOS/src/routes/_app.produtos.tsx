@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
-import { History, Loader2, PackagePlus, Pencil, Printer, Search, SlidersHorizontal } from "lucide-react";
+import { Download, History, Loader2, PackagePlus, Pencil, Printer, Search, SlidersHorizontal, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
@@ -18,6 +18,8 @@ import { EtiquetasDialog } from "@/components/etiquetas-dialog";
 import { FiscalDialog } from "@/components/fiscal-dialog";
 import { BotaoCamera } from "@/components/leitor-camera";
 import { Exportar } from "@/components/exportar";
+import { ImportarProdutosDialog } from "@/components/importar-produtos-dialog";
+import { baixarModeloProdutos } from "@/lib/importar-produtos";
 import { usePermissoes } from "@/lib/permissoes";
 import { ABAS_PRODUTOS, abasLiberadas, type AbaProdutos } from "@/lib/nav";
 import { cn } from "@/lib/utils";
@@ -124,6 +126,7 @@ function CadastroProdutos() {
   const [mov, setMov] = useState<Produto | null>(null);
   const [historico, setHistorico] = useState<{ p: Produto; movs: Movimento[] } | null>(null);
   const [novo, setNovo] = useState(false);
+  const [importar, setImportar] = useState(false);
   const [fiscal, setFiscal] = useState<Produto | null>(null);
   const [editando, setEditando] = useState<Produto | null>(null);
   const gestor = role === "admin" || role === "gerente";
@@ -208,6 +211,8 @@ function CadastroProdutos() {
             colunas={[{ titulo: "SKU" }, { titulo: "Cód. barras" }, { titulo: "Produto" }, { titulo: "Loja" }, { titulo: "Grade" }, { titulo: "Estoque", numero: true }, { titulo: "Preço (R$)", numero: true }, { titulo: "Custo (R$)", numero: true }, { titulo: "NCM" }]}
             linhas={() => visiveis.map((p) => [p.sku, p.codigo_barras ?? "", p.titulo, nomeLoja(p.loja_id), p.grade, Number(p.estoque_atual), Number(p.preco_venda), verCusto && p.custo_unit != null ? Number(p.custo_unit) : null, p.ncm ?? ""])} />
           <Button variant="outline" disabled={selecionados.size === 0} onClick={() => setEtiquetas(true)}><Printer /> Etiquetas ({selecionados.size})</Button>
+          {podeEstoque && <Button variant="outline" onClick={() => baixarModeloProdutos().catch((e) => toast.error((e as Error).message))} title="Planilha com as colunas do cadastro de produtos"><Download /> Planilha modelo</Button>}
+          {podeEstoque && <Button variant="outline" onClick={() => setImportar(true)} disabled={!filtroLoja && lojas.length > 1} title={!filtroLoja && lojas.length > 1 ? "Escolha a loja em Loja atual" : "Cadastrar vários produtos de uma planilha"}><Upload /> Importar planilha</Button>}
           {podeEstoque && <Button onClick={() => setNovo(true)} disabled={!filtroLoja && lojas.length > 1}><PackagePlus /> Produto avulso</Button>}
         </div>
       </div>
@@ -320,6 +325,9 @@ function CadastroProdutos() {
         />
       )}
       {mov && <MovimentarDialog produto={mov} onClose={() => setMov(null)} onFeito={carregar} />}
+      {importar && (filtroLoja ?? lojas[0]?.id) && (
+        <ImportarProdutosDialog lojaId={(filtroLoja ?? lojas[0]?.id)!} lojaNome={nomeLoja(filtroLoja ?? lojas[0]?.id)} onClose={() => setImportar(false)} onFeito={carregar} />
+      )}
       {novo && filtroLoja !== undefined && <NovoProdutoDialog lojaId={filtroLoja ?? lojas[0]?.id} onClose={() => setNovo(false)} onFeito={carregar} />}
       <Dialog open={!!historico} onOpenChange={(v) => !v && setHistorico(null)}>
         <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">

@@ -1,0 +1,196 @@
+// Cadastro de produtos em lote: lê a planilha (modelo do sistema), mostra a prévia e cadastra pela mesma função do
+// "Produto avulso" (criar_produto), que confere permissão e produto duplicado no banco.
+import { useEffect, useMemo, useState } from "react";
+import { Download, FileSpreadsheet, Loader2, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/lib/supabase";
+import { fetchAllRows } from "@/lib/fetch-all";
+import { lerPlanilha } from "@/lib/planilha";
+import { baixarModeloProdutos, lerLinhasProdutos, montarPrevia, type Existente, type ItemPrevia } from "@/lib/importar-produtos";
+import { fmtBRL } from "@/lib/format";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+
+const ROTULO: Record<ItemPrevia["situacao"], string> = { novo: "Novo", existe: "Já cadastrado", erro: "Erro" };
+const COR: Record<ItemPrevia["situacao"], string> = {
+  novo: "bg-success/15 text-success",
+  existe: "bg-warning/20 text-foreground",
+  erro: "bg-destructive/15 text-destructive",
+};
+
+export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
+  lojaId: string; lojaNome?: string; onClose: () => void; onFeito: () => void;
+}) {
+  const [existentes, setExistentes] = useState<Existente[]>([]);
+  const [arquivo, setArquivo] = useState<string>("");
+  const [previa, setPrevia] = useState<ItemPrevia[] | null>(null);
+  const [somar, setSomar] = useState(true);
+  const [rodando, setRodando] = useState(false);
+  const [feitos, setFeitos] = useState(0);
+  const [falhas, setFalhas] = useState<{ linha: number; titulo: string; motivo: string }[]>([]);
+  const [fim, setFim] = useState<{ criados: number; somados: number } | null>(null);
+
+  useEffect(() => {
+    fetchAllRows<Existente>(() =>
+      supabase.from("produtos").select("id, sku, titulo, codigo_barras, estoque_atual").eq("loja_id", lojaId).eq("ativo", true).order("id"),
+    ).then(setExistentes);
+  }, [lojaId]);
+
+  async function ler(f: File | undefined) {
+    if (!f) return;
+    setArquivo(f.name);
+    setFim(null);
+    setFalhas([]);
+    try {
+      const linhas = lerLinhasProdutos(await lerPlanilha(f));
+      if (!linhas.length) return toast.error("A planilha está vazia. Use o modelo e preencha a partir da linha 2.");
+      setPrevia(montarPrevia(linhas, existentes));
+    } catch (e) {
+      setPrevia(null);
+      toast.error((e as Error).message);
+    }
+  }
+
+  const conta = useMemo(() => {
+    const p = previa ?? [];
+    return {
+      novos: p.filter((x) => x.situacao === "novo").length,
+      existem: p.filter((x) => x.situacao === "existe").length,
+      somaveis: p.filter((x) => x.situacao === "existe" && x.quantidade > 0).length,
+      erros: p.filter((x) => x.situacao === "erro").length,
+      juntadas: p.reduce((t, x) => t + x.juntadas, 0),
+    };
+  }, [previa]);
+  const total = conta.novos + (somar ? conta.somaveis : 0);
+
+  async function importar() {
+    if (!previa || total === 0) return;
+    if (!window.confirm(`Cadastrar ${conta.novos} produto(s) novo(s)${somar && conta.somaveis ? ` e somar o estoque de ${conta.somaveis} que já existem` : ""} em ${lojaNome ?? "esta loja"}?`)) return;
+    setRodando(true);
+    setFeitos(0);
+    const erros: { linha: number; titulo: string; motivo: string }[] = [];
+    let criados = 0;
+    let somados = 0;
+    for (const it of previa) {
+      if (it.situacao === "novo") {
+        const { error } = await supabase.rpc("criar_produto", {
+          _loja_id: lojaId, _titulo: it.titulo, _preco: it.preco, _quantidade: it.quantidade,
+          _codigo_barras: it.codigo_barras, _categoria: it.categoria, _custo: it.custo, _grade: it.grade,
+        });
+        if (error) erros.push({ linha: it.linha, titulo: it.titulo, motivo: error.message });
+        else criados++;
+      } else if (it.situacao === "existe" && somar && it.quantidade > 0 && it.existente) {
+        const { error } = await supabase.rpc("movimentar_estoque", {
+          _produto_id: it.existente.id, _tipo: "entrada", _quantidade: it.quantidade, _motivo: "Importação de planilha (produto já cadastrado)",
+        });
+        if (error) erros.push({ linha: it.linha, titulo: it.titulo, motivo: error.message });
+        else somados++;
+      } else continue;
+      setFeitos((n) => n + 1);
+    }
+    setRodando(false);
+    setFalhas(erros);
+    setFim({ criados, somados });
+    onFeito();
+    if (erros.length) toast.warning(`${criados} cadastrado(s), ${somados} somado(s) e ${erros.length} com erro (veja a lista).`);
+    else toast.success(`${criados} produto(s) cadastrado(s)${somados ? ` e ${somados} somado(s) no estoque` : ""}.`);
+  }
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && !rodando && onClose()}>
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><FileSpreadsheet className="size-5" /> Importar produtos por planilha</DialogTitle>
+          <DialogDescription>Cadastra vários produtos de uma vez em {lojaNome ?? "esta loja"}, com as mesmas travas do Produto avulso.</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+            <li>Baixe a <b className="text-foreground">planilha modelo</b> e preencha um produto por linha (nome e preço são obrigatórios).</li>
+            <li>Escolha o arquivo preenchido (.xlsx ou .csv) e confira a prévia.</li>
+            <li>Clique em <b className="text-foreground">Importar</b>.</li>
+          </ol>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" onClick={() => baixarModeloProdutos().catch((e) => toast.error((e as Error).message))}><Download /> Baixar planilha modelo</Button>
+            <label className="inline-flex">
+              <Input type="file" accept=".xlsx,.csv" className="max-w-72" disabled={rodando} onChange={(e) => ler(e.target.files?.[0])} />
+            </label>
+          </div>
+
+          {previa && (
+            <>
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="rounded bg-muted px-2 py-1">{arquivo}</span>
+                <span className="rounded bg-success/15 px-2 py-1 font-semibold text-success">{conta.novos} novo(s)</span>
+                <span className="rounded bg-warning/20 px-2 py-1 font-semibold">{conta.existem} já cadastrado(s)</span>
+                {conta.erros > 0 && <span className="rounded bg-destructive/15 px-2 py-1 font-semibold text-destructive">{conta.erros} com erro (não entram)</span>}
+                {conta.juntadas > 0 && <span className="rounded bg-muted px-2 py-1">{conta.juntadas} linha(s) repetida(s) juntada(s), quantidade somada</span>}
+              </div>
+              {conta.existem > 0 && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4 accent-primary" checked={somar} onChange={(e) => setSomar(e.target.checked)} disabled={rodando} />
+                  Somar a quantidade da planilha no estoque dos produtos que já existem (não cria duplicado)
+                </label>
+              )}
+              <div className="max-h-[45vh] overflow-auto rounded border">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-muted text-left text-xs text-muted-foreground">
+                    <tr><th className="px-2 py-1">Linha</th><th className="px-2 py-1">Produto</th><th className="px-2 py-1 text-right">Preço</th><th className="px-2 py-1 text-right">Qtd</th><th className="px-2 py-1">Grade</th><th className="px-2 py-1">Situação</th></tr>
+                  </thead>
+                  <tbody>
+                    {previa.map((p) => (
+                      <tr key={p.linha} className="border-t">
+                        <td className="px-2 py-1 text-muted-foreground">{p.linha}</td>
+                        <td className="px-2 py-1">
+                          <div className="font-medium">{p.titulo || "—"}</div>
+                          {p.codigo_barras && <div className="text-xs text-muted-foreground">{p.codigo_barras}</div>}
+                        </td>
+                        <td className="px-2 py-1 text-right whitespace-nowrap">{p.preco != null ? fmtBRL(p.preco) : "—"}</td>
+                        <td className="px-2 py-1 text-right">{p.quantidade}</td>
+                        <td className="px-2 py-1">{p.grade}</td>
+                        <td className="px-2 py-1">
+                          <span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", COR[p.situacao])}>{ROTULO[p.situacao]}</span>
+                          <div className="text-xs text-muted-foreground">
+                            {p.situacao === "erro" && p.erro}
+                            {p.situacao === "existe" && p.existente && `${p.existente.sku} · estoque ${Number(p.existente.estoque_atual)}${somar && p.quantidade > 0 ? ` → soma ${p.quantidade}` : ""}`}
+                            {p.juntadas > 0 && ` · juntou ${p.juntadas} linha(s)`}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {rodando && <p className="text-sm">Importando… {feitos} de {total}. Não feche esta janela.</p>}
+          {fim && (
+            <div className="rounded-md border border-success/40 bg-success/10 p-2 text-sm">
+              Pronto: <b>{fim.criados}</b> produto(s) cadastrado(s){fim.somados ? <> e <b>{fim.somados}</b> somado(s) no estoque</> : null}.
+            </div>
+          )}
+          {falhas.length > 0 && (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm">
+              <div className="font-semibold text-destructive">Não entraram ({falhas.length}):</div>
+              <ul className="mt-1 list-disc pl-5 text-xs">
+                {falhas.map((f) => <li key={f.linha}>Linha {f.linha} · {f.titulo}: {f.motivo}</li>)}
+              </ul>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={onClose} disabled={rodando}>{fim ? "Fechar" : "Cancelar"}</Button>
+            {!fim && (
+              <Button onClick={importar} disabled={!previa || total === 0 || rodando}>
+                {rodando ? <Loader2 className="animate-spin" /> : <Upload />} Importar {total > 0 ? total : ""}
+              </Button>
+            )}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
