@@ -532,3 +532,7 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   grupo de produtos) e Cadastro de empresa (pdv.lojas, deixou de ser só do admin; nasce desmarcado; criar empresa
   continua só do admin no banco). O grupo "produtos" das permissões virou "Produtos e estoque". O MENU LATERAL NÃO
   MUDOU (Cadastro de produtos / Cadastro de usuários) — menu.test tem a exceção documentada. Migration 0039 APLICADA.
+- Correção (teste da Vivi): Produto avulso / Planilha modelo / Importar planilha só apareciam para admin, gerente e
+  estoquista (perfil). Agora: perfil de estoque OU tela "Cadastro de produto" + área Produtos com "Inserir".
+  Banco: `pode_cadastrar_produto()`; `criar_produto` usa ela; `movimentar_estoque` libera só ENTRADA por ela
+  (ajuste/perda continuam com pode_estoque). Migration 0040 APLICADA. Nagila (vendedora) também tem a marcação.

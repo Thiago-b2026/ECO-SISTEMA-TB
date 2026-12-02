@@ -115,7 +115,10 @@ function CadastroProdutos() {
   const { role } = useAuth();
   const { filtroLoja, lojas } = useLoja();
   const podeEstoque = role === "admin" || role === "gerente" || role === "estoquista";
-  const { podeAcao, pode } = usePermissoes();
+  const { podeAcao, pode, podeTela } = usePermissoes();
+  // Cadastrar (Produto avulso e Importar planilha): perfil de estoque OU flag "Cadastro de produto" + área Produtos com
+  // "Inserir". Mesma regra de pode_cadastrar_produto() no banco.
+  const podeCadastrar = podeEstoque || (podeTela("pdv.produtos") && pode("produtos", "inserir"));
   const verCusto = podeEstoque && podeAcao("produtos.ver_custo");
   const ajustar = podeEstoque && podeAcao("produtos.ajustar_estoque");
   const [produtos, setProdutos] = useState<Produto[] | null>(null);
@@ -211,9 +214,9 @@ function CadastroProdutos() {
             colunas={[{ titulo: "SKU" }, { titulo: "Cód. barras" }, { titulo: "Produto" }, { titulo: "Loja" }, { titulo: "Grade" }, { titulo: "Estoque", numero: true }, { titulo: "Preço (R$)", numero: true }, { titulo: "Custo (R$)", numero: true }, { titulo: "NCM" }]}
             linhas={() => visiveis.map((p) => [p.sku, p.codigo_barras ?? "", p.titulo, nomeLoja(p.loja_id), p.grade, Number(p.estoque_atual), Number(p.preco_venda), verCusto && p.custo_unit != null ? Number(p.custo_unit) : null, p.ncm ?? ""])} />
           <Button variant="outline" disabled={selecionados.size === 0} onClick={() => setEtiquetas(true)}><Printer /> Etiquetas ({selecionados.size})</Button>
-          {podeEstoque && <Button variant="outline" onClick={() => baixarModeloProdutos().catch((e) => toast.error((e as Error).message))} title="Planilha com as colunas do cadastro de produtos"><Download /> Planilha modelo</Button>}
-          {podeEstoque && <Button variant="outline" onClick={() => setImportar(true)} disabled={!filtroLoja && lojas.length > 1} title={!filtroLoja && lojas.length > 1 ? "Escolha a loja em Loja atual" : "Cadastrar vários produtos de uma planilha"}><Upload /> Importar planilha</Button>}
-          {podeEstoque && <Button onClick={() => setNovo(true)} disabled={!filtroLoja && lojas.length > 1}><PackagePlus /> Produto avulso</Button>}
+          {podeCadastrar && <Button variant="outline" onClick={() => baixarModeloProdutos().catch((e) => toast.error((e as Error).message))} title="Planilha com as colunas do cadastro de produtos"><Download /> Planilha modelo</Button>}
+          {podeCadastrar && <Button variant="outline" onClick={() => setImportar(true)} disabled={!filtroLoja && lojas.length > 1} title={!filtroLoja && lojas.length > 1 ? "Escolha a loja em Loja atual" : "Cadastrar vários produtos de uma planilha"}><Upload /> Importar planilha</Button>}
+          {podeCadastrar && <Button onClick={() => setNovo(true)} disabled={!filtroLoja && lojas.length > 1}><PackagePlus /> Produto avulso</Button>}
         </div>
       </div>
       <p className="text-xs text-muted-foreground">Produtos de lote entram aqui pelo botão "Lançar no estoque" dentro do lote. Produto inativo some da busca do PDV, mas continua nos relatórios.</p>
