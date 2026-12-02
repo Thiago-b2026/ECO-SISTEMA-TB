@@ -32,7 +32,7 @@ export const QUADROS: Record<string, InfoQuadro> = {
   rh: { titulo: "Gestão RH", descricao: "Custos de pessoal por loja", icone: <IconePessoas /> },
   checklist: { titulo: "Check List Operacional", descricao: "Rotinas, fotos e planos de ação por loja", icone: <IconePrancheta /> },
   metas: { titulo: "Meta de Vendas", descricao: "Metas por loja, ranking e premiação dos vendedores", icone: <IconeTrofeu /> },
-  pop: { titulo: "Treinamentos com POP", descricao: "POPs, fluxos e workbooks de treinamento", icone: <IconeLivro />, interno: true },
+  pop: { titulo: "Treinamentos com POP", descricao: "POPs, fluxos, workbooks e vídeos: um cartão por treinamento", icone: <IconeLivro />, interno: true },
   precificacao: { titulo: "Precificação", descricao: "Plano de ação, relatório e listas de preço", icone: <IconeEtiqueta />, interno: true },
 };
 

@@ -251,3 +251,13 @@ Regras:
 - **Feito:** enviados pelo Supabase CLI (`storage cp --remote`) os 4 do POP e os 8 da Precificação para `portal-arquivos/pop/` e `portal-arquivos/precificacao/` (HTML como text/html). `Arquivos.tsx`: ao entrar, abre o primeiro HTML da pasta (POP → "POPs e fluxos - Operador de Caixa"; Precificação → "2 - Relatorio de precificacao"); botões "Outros arquivos" e "Portal". Publicado (`main` e860076).
 - Para trocar o conteúdo principal no futuro: o primeiro HTML em ordem de nome é o que abre.
 
+## Sessão – 24/11/2026 – Precificação ganhou pasta no ecossistema
+- Programa copiado de `C:\Users\THIAGO\cerebro-precificacao-ia` para `ECO-SISTEMA-TB\PRECIFICACAO` (fora do Git, pelo `.gitignore` da pasta). O caminho antigo citado acima fica como registro.
+- O quadro do Portal não mudou (só resultados). Decisão pendente: virar sistema completo ou não. Ver `PRECIFICACAO/HISTORICO_PRECIFICACAO.md`.
+
+## Sessão – 02/12/2026 – Treinamentos com POP: um cartão por treinamento
+- Pedido do Thiago: tudo de cada treinamento (POP, workbook, PDF, vídeo, termo) junto no Portal, separado por treinamento.
+- `src/pages/Arquivos.tsx`: subpastas do bucket viram **cartões** na raiz do quadro; dentro de cada pasta abre direto o primeiro HTML ("POPs e fluxos…"); botão "← Todos"; **vídeo mp4/webm toca no Portal** (URL assinada de 3 h, botão "Assistir"); admin: "+ Enviar arquivos nesta pasta" e "+ Nova pasta". A política do bucket olha só a 1ª parte do caminho (`pop`), então nenhuma migration foi preciso. Descrição do quadro em `quadros.tsx`. Build OK.
+- Enviados ao bucket (`storage cp --experimental --remote=blqgmueqsqqpflorusrm --yes`, CLI 3.0.0): `pop/Operador de Caixa/` (POPs, workbook HTML e PDF, POP original e **vídeo da aula comprimido para 720p, 45 MB**), `pop/Fiscal de Caixa/` (POPs, workbook HTML e PDF), `pop/Etiqueta na Impressora/` (POPs, workbook HTML e PDF) e `pop/Deposito Salvados LP/` (POPs, termo de ciência e comunicado das Regras Inegociáveis). Cópias locais em `PORTAL/para-enviar/pop/<treinamento>/`.
+- Os 4 arquivos antigos do Operador continuam na raiz de `pop/` até a tela nova ser publicada (a tela atual só enxerga a raiz). Depois de publicar: apagar esses 4 da raiz.
+- Atualizar um treinamento: gerar de novo na pasta do POP, copiar para `para-enviar/pop/<treinamento>/` com o mesmo nome e enviar (substitui).
