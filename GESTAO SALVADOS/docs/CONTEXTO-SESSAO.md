@@ -536,3 +536,13 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   estoquista (perfil). Agora: perfil de estoque OU tela "Cadastro de produto" + área Produtos com "Inserir".
   Banco: `pode_cadastrar_produto()`; `criar_produto` usa ela; `movimentar_estoque` libera só ENTRADA por ela
   (ajuste/perda continuam com pode_estoque). Migration 0040 APLICADA. Nagila (vendedora) também tem a marcação.
+
+### 02/12/2026 (noite) — Relatórios: média por dia, vendas por horário e ranking de desconto
+- Dashboard → RELATÓRIOS ganhou (como no painel antigo do Lovable, prints na pasta):
+  KPIs Média por dia (faturamento ÷ dias corridos do período, sem dias futuros), Itens vendidos, Descontos (R$ e % do
+  valor cheio) e Cancelado (R$, nº e %); "média por dia" no título do Faturamento por dia; seções **Vendas por horário**
+  (0h–23h, pico) e **Ranking de desconto por vendedor** (vendas, c/ desconto, vendido, desconto R$, %; ordena por valor
+  ou por %; Excel/PDF). Banco: `relatorio_vendas_extra(loja, de, ate)` (migration 0041 APLICADA). Desconto = valor
+  cheio (preço × qtd dos itens) − total. Front: `src/lib/relatorio-extra.ts`, `src/components/relatorio-desconto-hora.tsx`.
+- Atenção: as vendas lançadas como retroativas ficam na hora digitada (padrão 12:00), então em novembro quase tudo
+  aparece às 12h.

@@ -13,6 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Exportar } from "@/components/exportar";
 import { AuditoriaRelatorio } from "@/components/auditoria-relatorio";
 import { Barras, Colunas, RelatoriosExtra, Secao } from "@/components/relatorios-extra";
+import { RankingDesconto, VendasPorHorario } from "@/components/relatorio-desconto-hora";
+import { diasNoPeriodo, type RelExtra } from "@/lib/relatorio-extra";
 import { cn } from "@/lib/utils";
 
 // Os relatórios agora ficam na aba "Relatórios" do Dashboard. O endereço antigo leva para lá.
@@ -72,20 +74,24 @@ export function PaginaRelatorios() {
   const [ate, setAte] = useState(hoje);
   const [dias, setDias] = useState(30);
   const [rel, setRel] = useState<RelVendas | null>(null);
+  const [extra, setExtra] = useState<RelExtra | null>(null);
   const [lotes, setLotes] = useState<RelLote[]>([]);
   const [parados, setParados] = useState<Parado[]>([]);
   const [carregando, setCarregando] = useState(true);
 
   async function carregar() {
     setCarregando(true);
-    const [a, b, c] = await Promise.all([
+    const [a, x, b, c] = await Promise.all([
       supabase.rpc("relatorio_vendas", { _loja_id: filtroLoja, _de: de, _ate: ate }),
+      supabase.rpc("relatorio_vendas_extra", { _loja_id: filtroLoja, _de: de, _ate: ate }),
       supabase.rpc("relatorio_lotes", { _loja_id: filtroLoja }),
       supabase.rpc("relatorio_parados", { _loja_id: filtroLoja, _dias: dias }),
     ]);
     setCarregando(false);
     if (a.error) return toast.error(a.error.message);
     setRel(a.data as RelVendas);
+    // sem a função nova no banco, o resto do relatório continua
+    setExtra(x.error ? null : (x.data as RelExtra));
     setLotes((b.data ?? []) as RelLote[]);
     setParados((c.data ?? []) as Parado[]);
   }
@@ -97,6 +103,13 @@ export function PaginaRelatorios() {
   const fmtD = (s: string) => s.split("-").reverse().join("/");
   const periodo = `${fmtD(de)} a ${fmtD(ate)}`;
   const lucroBruto = rel ? Number(rel.faturamento) - Number(rel.custo) : 0;
+  // Média por dia: faturamento ÷ dias corridos do período (sem contar dias no futuro), como no painel antigo
+  const nDias = diasNoPeriodo(de, ate, hoje);
+  const mediaDia = rel ? Number(rel.faturamento) / nDias : 0;
+  const diasComVenda = (rel?.por_dia ?? []).length;
+  const pctDesc = extra && Number(extra.bruto) > 0 ? (Number(extra.desconto) / Number(extra.bruto)) * 100 : 0;
+  const pctCanc = extra && rel && Number(rel.faturamento) + Number(extra.cancelado_valor) > 0
+    ? (Number(extra.cancelado_valor) / (Number(rel.faturamento) + Number(extra.cancelado_valor))) * 100 : 0;
 
   // muitos dias → agrupa por mês
   const porDia = rel?.por_dia ?? [];
@@ -169,13 +182,26 @@ export function PaginaRelatorios() {
                 extras={[
                   { titulo: "Lucro bruto", valor: fmtBRL(lucroBruto), sub: "só vendas com custo (PDV novo)" },
                   { titulo: "Margem bruta", valor: Number(rel.faturamento) > 0 ? `${((lucroBruto / Number(rel.faturamento)) * 100).toFixed(1)}%` : "—", sub: "lucro ÷ faturamento" },
+                  { titulo: "Média por dia", valor: fmtBRL(mediaDia), sub: `${nDias} dia(s) no período · ${diasComVenda} com venda` },
+                  ...(extra ? [
+                    { titulo: "Itens vendidos", valor: Number(extra.itens).toLocaleString("pt-BR"), sub: Number(rel.vendas) > 0 ? `${(Number(extra.itens) / Number(rel.vendas)).toFixed(1).replace(".", ",")} por venda` : undefined },
+                    { titulo: "Descontos", valor: fmtBRL(Number(extra.desconto)), sub: `${pctDesc.toFixed(2).replace(".", ",")}% do valor cheio` },
+                    { titulo: "Cancelado", valor: fmtBRL(Number(extra.cancelado_valor)), sub: `${extra.cancelado_vendas} venda(s) · ${pctCanc.toFixed(2).replace(".", ",")}%` },
+                  ] : []),
                 ]}>
-                <Secao titulo={agruparMes ? "Faturamento por mês" : "Faturamento por dia"} desc="passe o mouse nas colunas para ver o valor"
+                <Secao titulo={agruparMes ? "Faturamento por mês" : "Faturamento por dia"} desc={`média por dia: ${fmtBRL(mediaDia)} · passe o mouse nas colunas para ver o valor`}
                   acoes={<Exportar titulo={agruparMes ? "Faturamento por mês" : "Faturamento por dia"} subtitulo={`${nomeLoja} · ${periodo}`}
                     colunas={[{ titulo: agruparMes ? "Mês" : "Dia" }, { titulo: "Vendas", numero: true }, { titulo: "Faturamento (R$)", numero: true }]}
                     linhas={() => (agruparMes ? serie.map((s) => [s.nome, s.vendas, s.valor]) : porDia.map((d) => [fmtD(d.dia), Number(d.vendas), Number(d.valor)]))} />}>
                   <Colunas dados={serie.map((s) => ({ nome: s.nome, valor: s.valor, dica: `${s.nome}: ${fmtBRL(s.valor)} em ${s.vendas} vendas` }))} />
                 </Secao>
+
+                {extra && (
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <VendasPorHorario extra={extra} subtitulo={`${nomeLoja} · ${periodo}`} />
+                    <RankingDesconto extra={extra} subtitulo={`${nomeLoja} · ${periodo}`} />
+                  </div>
+                )}
 
                 <div className="grid gap-4 lg:grid-cols-2">
                   <Secao titulo="Formas de pagamento" acoes={<Exportar titulo="Formas de pagamento" subtitulo={`${nomeLoja} · ${periodo}`} colunas={[{ titulo: "Forma" }, { titulo: "Vendas", numero: true }, { titulo: "Valor (R$)", numero: true }]} linhas={() => rel.por_forma.map((f) => [FORMA_LABEL[f.forma] ?? f.forma, f.vendas, Number(f.valor)])} />}>
