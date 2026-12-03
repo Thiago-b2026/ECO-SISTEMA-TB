@@ -546,3 +546,8 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   cheio (preço × qtd dos itens) − total. Front: `src/lib/relatorio-extra.ts`, `src/components/relatorio-desconto-hora.tsx`.
 - Atenção: as vendas lançadas como retroativas ficam na hora digitada (padrão 12:00), então em novembro quase tudo
   aparece às 12h.
+- Auditoria: nas ALTERAÇÕES o gatilho `registra_auditoria` gravava registro_id e loja vazios (lia o id depois de
+  reduzir antes/depois aos campos alterados). Corrigido (migration 0042 APLICADA); as 16 vendas canceladas antigas
+  recuperadas pelo instante exato do cancelamento. As 89 alterações antigas de produto ficam "(não identificado)".
+  Tela: venda sempre "nº X" (busca o número pelo id quando a alteração não guarda), produto pelo nome; tipo em
+  destaque (as linhas com nome de produto entre as vendas eram cadastros de PRODUTO, não vendas).

@@ -27,11 +27,47 @@ const TABELAS: Record<string, string> = {
 };
 const ACAO = { inserir: "Inseriu", alterar: "Alterou", excluir: "Excluiu" } as const;
 
-/** Nome legível do registro (título, nome, descrição, número…). */
-function rotulo(r: Registro): string {
-  const o = (r.depois ?? r.antes ?? {}) as Record<string, unknown>;
-  const v = o.titulo ?? o.nome ?? o.descricao ?? (o.numero != null ? `nº ${o.numero}` : null) ?? o.codigo ?? o.sku ?? r.registro_id;
-  return String(v ?? "");
+/**
+ * Nome legível do registro. Venda = "nº 123" (nunca o nome de um produto). Numa ALTERAÇÃO a auditoria guarda só os campos
+ * que mudaram, então o nome/número vem de `nomes` (buscado no cadastro pelo id).
+ */
+export function rotulo(r: Pick<Registro, "tabela" | "registro_id" | "antes" | "depois">, nomes?: Map<string, string>): string {
+  const o = { ...(r.antes ?? {}), ...(r.depois ?? {}) } as Record<string, unknown>;
+  const doCadastro = r.registro_id ? nomes?.get(`${r.tabela}:${r.registro_id}`) : undefined;
+  if (r.tabela === "vendas") {
+    const n = o.numero ?? doCadastro;
+    return n != null ? `nº ${n}` : r.registro_id ? "(venda apagada)" : "(não identificado)";
+  }
+  const v = o.titulo ?? o.nome ?? o.descricao ?? (o.numero != null ? `nº ${o.numero}` : null) ?? doCadastro ?? o.codigo ?? o.sku;
+  // sem id: alteração gravada antes da correção de 02/12/2026 (o gatilho não guardava qual registro era)
+  return String(v ?? (r.registro_id ? "(registro apagado)" : "(não identificado)"));
+}
+
+/** De onde buscar o nome de cada tipo de registro quando a auditoria não guardou. */
+const NOME_DO_CADASTRO: Record<string, string> = {
+  vendas: "numero", produtos: "titulo", pessoas: "nome", lotes: "nome", lancamentos: "descricao", lojas: "nome",
+  contas_bancarias: "nome", formas_pagamento: "nome", meios_pagamento: "nome", plano_contas: "nome", mercadologico: "nome",
+  crm_campanhas: "nome", crm_listas: "nome", modelos_etiqueta: "nome", transferencias: "numero",
+};
+
+async function buscarNomes(regs: Registro[]): Promise<Map<string, string>> {
+  const nomes = new Map<string, string>();
+  const falta = new Map<string, Set<string>>();
+  for (const r of regs) {
+    if (!r.registro_id || !NOME_DO_CADASTRO[r.tabela]) continue;
+    if (r.tabela === "vendas" ? (r.depois?.numero ?? r.antes?.numero) != null : !rotulo(r).startsWith("(")) continue;
+    if (!falta.has(r.tabela)) falta.set(r.tabela, new Set());
+    falta.get(r.tabela)!.add(r.registro_id);
+  }
+  await Promise.all([...falta].map(async ([tabela, ids]) => {
+    const col = NOME_DO_CADASTRO[tabela];
+    const lista = [...ids];
+    for (let i = 0; i < lista.length; i += 150) {
+      const { data } = await supabase.from(tabela).select(`id, ${col}`).in("id", lista.slice(i, i + 150));
+      for (const x of (data ?? []) as unknown as Record<string, unknown>[]) if (x[col] != null) nomes.set(`${tabela}:${x.id}`, String(x[col]));
+    }
+  }));
+  return nomes;
 }
 const curto = (v: unknown) => {
   if (v == null) return "—";
@@ -48,6 +84,7 @@ export function AuditoriaRelatorio({ lojaId }: { lojaId: string | null }) {
   const [tabela, setTabela] = useState("");
   const [acao, setAcao] = useState("");
   const [regs, setRegs] = useState<Registro[] | null>(null);
+  const [nomes, setNomes] = useState<Map<string, string>>(new Map());
   const [aberto, setAberto] = useState<number | null>(null);
 
   useEffect(() => {
@@ -60,7 +97,9 @@ export function AuditoriaRelatorio({ lojaId }: { lojaId: string | null }) {
     if (lojaId) q = q.or(`loja_id.eq.${lojaId},loja_id.is.null`);
     q.then(({ data, error }) => {
       if (error) return toast.error(error.message);
-      setRegs((data ?? []) as Registro[]);
+      const lista = (data ?? []) as Registro[];
+      setRegs(lista);
+      buscarNomes(lista).then(setNomes).catch(() => setNomes(new Map()));
     });
   }, [de, ate, tabela, acao, lojaId]);
 
@@ -94,7 +133,7 @@ export function AuditoriaRelatorio({ lojaId }: { lojaId: string | null }) {
         <div className="ml-auto">
           <Exportar titulo="Auditoria" subtitulo={`${de} a ${ate}`}
             colunas={[{ titulo: "Quando" }, { titulo: "Usuário" }, { titulo: "Loja" }, { titulo: "Ação" }, { titulo: "O quê" }, { titulo: "Registro" }, { titulo: "Campos alterados" }]}
-            linhas={() => lista.map((r) => [fmtDate(r.quando), r.usuario ?? "sistema", nomeLoja(r.loja_id), ACAO[r.acao], TABELAS[r.tabela] ?? r.tabela, rotulo(r), (r.campos ?? []).join(", ")])} />
+            linhas={() => lista.map((r) => [fmtDate(r.quando), r.usuario ?? "sistema", nomeLoja(r.loja_id), ACAO[r.acao], TABELAS[r.tabela] ?? r.tabela, rotulo(r, nomes), (r.campos ?? []).join(", ")])} />
         </div>
       </Card>
       <Card className="p-4">
@@ -109,7 +148,7 @@ export function AuditoriaRelatorio({ lojaId }: { lojaId: string | null }) {
                       <td className="py-1.5 pr-2 whitespace-nowrap text-xs">{fmtDate(r.quando)}</td>
                       <td className="py-1.5 pr-2">{r.usuario ?? <span className="text-muted-foreground">sistema</span>}</td>
                       <td className="py-1.5 pr-2"><span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", r.acao === "excluir" ? "bg-destructive/15 text-destructive" : r.acao === "inserir" ? "bg-success/15 text-success" : "bg-warning/20")}>{ACAO[r.acao]}</span></td>
-                      <td className="py-1.5 pr-2"><span className="text-muted-foreground">{TABELAS[r.tabela] ?? r.tabela}:</span> {rotulo(r)}{r.campos?.length ? <span className="text-xs text-muted-foreground"> ({r.campos.join(", ")})</span> : null}</td>
+                      <td className="py-1.5 pr-2"><span className="mr-1 rounded bg-muted px-1.5 py-0.5 text-xs font-medium">{TABELAS[r.tabela] ?? r.tabela}</span> {rotulo(r, nomes)}{r.campos?.length ? <span className="text-xs text-muted-foreground"> ({r.campos.join(", ")})</span> : null}</td>
                       <td className="py-1.5 pr-2 text-xs hidden md:table-cell">{nomeLoja(r.loja_id)}</td>
                       <td className="py-1.5"><Button size="icon" variant="ghost" onClick={() => setAberto(aberto === r.id ? null : r.id)}>{aberto === r.id ? <ChevronUp /> : <ChevronDown />}</Button></td>
                     </tr>
