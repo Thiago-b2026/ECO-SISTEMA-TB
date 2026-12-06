@@ -10,17 +10,29 @@
   var origemPdv = nome.slice("pdv-captura|".length);
   if (!/^https:\/\/eco-sistema-tb\.vercel\.app$|^http:\/\/localhost:5173$/.test(origemPdv)) return;
 
+  // Anúncio comum: um "Product". Página de catálogo (/p/MLB…): um "ProductGroup" com as variações em "hasVariant";
+  // usa a variação do próprio link (productID = MLB do /p/), senão a primeira com preço. Marca vem do grupo.
   function produtoLd() {
     var achado = null;
+    var grupo = null;
     document.querySelectorAll('script[type="application/ld+json"]').forEach(function (s) {
       try {
         var j = JSON.parse(s.textContent);
-        (Array.isArray(j) ? j : [j]).forEach(function (x) {
+        (Array.isArray(j) ? j : j && j["@graph"] ? j["@graph"] : [j]).forEach(function (x) {
           if (x && x["@type"] === "Product" && !achado) achado = x;
+          if (x && x["@type"] === "ProductGroup" && !grupo) grupo = x;
         });
       } catch (e) {}
     });
-    return achado;
+    if (achado || !grupo) return achado;
+    var vars = Array.isArray(grupo.hasVariant) ? grupo.hasVariant.filter(function (v) { return v && v.name; }) : [];
+    var pid = (location.pathname.match(/\/p\/(MLB\d+)/i) || [])[1];
+    var v = (pid && vars.filter(function (x) { return String(x.productID || "").toUpperCase() === pid.toUpperCase(); })[0])
+      || vars.filter(function (x) { return x.offers; })[0] || vars[0];
+    if (!v) return null;
+    var r = Object.assign({}, v);
+    if (!r.brand) r.brand = grupo.brand;
+    return r;
   }
   function meta(n) {
     var e = document.querySelector('meta[property="' + n + '"],meta[name="' + n + '"],meta[itemprop="' + n + '"]');
@@ -45,7 +57,7 @@
     var w = (u.match(/item_id(?:%3A|:|=)(MLB-?\d+)/i) || u.match(/\/(MLB-\d{6,})/i) || u.match(/\/p\/(MLB\d+)/i) || [])[1];
     return {
       titulo: ld.name || (document.querySelector("h1") || {}).textContent || meta("og:title"),
-      preco: numero(o && o.price != null ? o.price : meta("price")),
+      preco: numero(o && o.price != null ? o.price : meta("price")) || numero(meta("price")),
       preco_original: numero(ant && ant.getAttribute("aria-label")),
       foto: img || null,
       link: u.split("#")[0],

@@ -551,3 +551,9 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   recuperadas pelo instante exato do cancelamento. As 89 alterações antigas de produto ficam "(não identificado)".
   Tela: venda sempre "nº X" (busca o número pelo id quando a alteração não guarda), produto pelo nome; tipo em
   destaque (as linhas com nome de produto entre as vendas eram cadastros de PRODUTO, não vendas).
+- **Busca no ML sem preço (06/12, links de catálogo `/p/MLB…`):** a API do ML deixou de mandar o preço do catálogo
+  (`buy_box_winner` vazio em todos; `/products/{id}/items` responde 403 PolicyAgent). E a extensão não lia a página de catálogo,
+  porque ela publica um `ProductGroup` com as variações em `hasVariant` (não um `Product`). Extensão **1.2.0**: lê o ProductGroup,
+  usa a variação do próprio link (productID = MLB do /p/), marca do grupo; preço reserva pelo `meta itemprop=price`. Testado no
+  Chrome: MLB26284634 → 34,90 / de 39,99; MLB38664056 → 35,47. Inserir produto mostra aviso amarelo para extensão < 1.2
+  (`extensaoLeCatalogo()`). Cada computador precisa baixar o zip de novo, descompactar por cima e recarregar a extensão.

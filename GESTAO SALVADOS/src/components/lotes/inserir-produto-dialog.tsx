@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { BotaoCamera } from "@/components/leitor-camera";
 import { cn } from "@/lib/utils";
-import { candidatoDaCaptura, capturarPeloNavegador, extensaoInstalada, ouvirCapturas, removerCaptura, type CapturaML } from "@/lib/captura-ml";
+import { candidatoDaCaptura, capturarPeloNavegador, extensaoInstalada, extensaoLeCatalogo, versaoExtensao, ouvirCapturas, removerCaptura, type CapturaML } from "@/lib/captura-ml";
 import { CapturasRecentes, InstalarExtensao } from "@/components/lotes/captura-ml";
 import { carregarModelos, imprimirEtiquetasNaPagina, modeloSalvo, registrarImpressao, type DadosEtiqueta } from "@/lib/etiquetas";
 import { useLoja } from "@/lib/loja";
@@ -278,6 +278,13 @@ export function InserirProdutoDialog({ open, onOpenChange, lote, cfg, pallets, i
           <div className="space-y-2">
             <CapturasRecentes onUsar={usarCaptura} />
             {!extensaoInstalada() && <InstalarExtensao aberto={!!avisoBusca} />}
+            {extensaoInstalada() && !extensaoLeCatalogo() && (
+              <p className="rounded-md border border-warning bg-warning/15 p-2 text-xs">
+                🧩 Sua extensão está na versão {versaoExtensao()}: ela não lê o preço dos links de catálogo (<code>/p/MLB…</code>).
+                Baixe de novo em <a href="/extensao-salvados-lp.zip" download className="font-semibold text-primary underline">extensao-salvados-lp.zip</a>,
+                descompacte por cima da pasta antiga, clique em ↻ (recarregar) na extensão em <code>chrome://extensions</code> e aperte F5 aqui.
+              </p>
+            )}
           </div>
         )}
 

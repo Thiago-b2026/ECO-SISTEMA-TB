@@ -137,6 +137,11 @@ export function capturarPeloNavegador(link: string, limiteMs = 30000): Promise<C
 export function versaoExtensao(): string | null {
   return typeof document !== "undefined" ? document.documentElement.getAttribute("data-salvados-ext") : null;
 }
+/** A extensão lê as páginas de CATÁLOGO do ML (/p/MLB…, "grupo de produtos com variações"): 1.2.0 ou mais nova. */
+export function extensaoLeCatalogo(): boolean {
+  const [a, b] = (versaoExtensao() ?? "0.0").split(".").map(Number);
+  return a > 1 || (a === 1 && b >= 2);
+}
 /** A extensão sabe ler a página de busca do site (1.1.0 ou mais nova). */
 export function extensaoBuscaSite(): boolean {
   const [a, b] = (versaoExtensao() ?? "0.0").split(".").map(Number);
