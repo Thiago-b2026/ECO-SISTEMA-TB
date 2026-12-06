@@ -278,6 +278,7 @@ export function InserirProdutoDialog({ open, onOpenChange, lote, cfg, pallets, i
           <div className="space-y-2">
             <CapturasRecentes onUsar={usarCaptura} />
             {!extensaoInstalada() && <InstalarExtensao aberto={!!avisoBusca} />}
+            {extensaoLeCatalogo() && <p className="text-[11px] text-muted-foreground">🧩 Extensão {versaoExtensao()} instalada (lê anúncio e catálogo).</p>}
             {extensaoInstalada() && !extensaoLeCatalogo() && (
               <p className="rounded-md border border-warning bg-warning/15 p-2 text-xs">
                 🧩 Sua extensão está na versão {versaoExtensao()}: ela não lê o preço dos links de catálogo (<code>/p/MLB…</code>).

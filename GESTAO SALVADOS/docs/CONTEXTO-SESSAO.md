@@ -557,3 +557,7 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   usa a variação do próprio link (productID = MLB do /p/), marca do grupo; preço reserva pelo `meta itemprop=price`. Testado no
   Chrome: MLB26284634 → 34,90 / de 39,99; MLB38664056 → 35,47. Inserir produto mostra aviso amarelo para extensão < 1.2
   (`extensaoLeCatalogo()`). Cada computador precisa baixar o zip de novo, descompactar por cima e recarregar a extensão.
+  - 1.2.1: no catálogo o preço vem do `meta itemprop=price` (o que a página mostra, do vendedor do link; ex. meli.la/131KzVw
+    → 57,01 / de 69,71), a oferta da variação fica de reserva (pode ser de outro vendedor: 63,34). Inserir produto → Link mostra
+    "Extensão X instalada". Se a pessoa "atualizou" e nada mudou: o Extrair tudo cria outra pasta e o Chrome segue na antiga →
+    remover a extensão e "Carregar sem compactação" na pasta nova (a que tem o manifest.json).

@@ -32,6 +32,7 @@
     if (!v) return null;
     var r = Object.assign({}, v);
     if (!r.brand) r.brand = grupo.brand;
+    r._grupo = true;
     return r;
   }
   function meta(n) {
@@ -57,7 +58,8 @@
     var w = (u.match(/item_id(?:%3A|:|=)(MLB-?\d+)/i) || u.match(/\/(MLB-\d{6,})/i) || u.match(/\/p\/(MLB\d+)/i) || [])[1];
     return {
       titulo: ld.name || (document.querySelector("h1") || {}).textContent || meta("og:title"),
-      preco: numero(o && o.price != null ? o.price : meta("price")) || numero(meta("price")),
+      // catálogo: o preço que a página MOSTRA (do vendedor escolhido) está no meta; o da variação pode ser de outro vendedor
+      preco: ld._grupo ? numero(meta("price")) || numero(o && o.price) : numero(o && o.price != null ? o.price : meta("price")) || numero(meta("price")),
       preco_original: numero(ant && ant.getAttribute("aria-label")),
       foto: img || null,
       link: u.split("#")[0],
