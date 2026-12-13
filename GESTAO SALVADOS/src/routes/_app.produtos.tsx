@@ -19,6 +19,7 @@ import { FiscalDialog } from "@/components/fiscal-dialog";
 import { BotaoCamera } from "@/components/leitor-camera";
 import { Exportar } from "@/components/exportar";
 import { ImportarProdutosDialog } from "@/components/importar-produtos-dialog";
+import { CampoCusto } from "@/components/campo-custo";
 import { EstoqueProdutoDialog } from "@/components/estoque-produto-dialog";
 import { PaginaEstoque } from "@/components/estoque-aba";
 import { baixarModeloProdutos } from "@/lib/importar-produtos";
@@ -329,14 +330,6 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
   const [qtd, setQtd] = useState("1");
   const [ean, setEan] = useState("");
   const [custo, setCusto] = useState("");
-  // custo pelo % do preço ou pelo valor (a margem real negociada) — muda um, recalcula o outro
-  const [percCusto, setPercCusto] = useState("");
-  const custoDoPct = (p: string, pct: string) => { const a = lerNumero(p), b = lerNumero(pct); return a && b != null ? String(Math.round(a * b) / 100).replace(".", ",") : ""; };
-  const pctDoCusto = (c: string, p: string) => { const a = lerNumero(c), b = lerNumero(p); return a != null && b ? String(Math.round((a / b) * 1000) / 10).replace(".", ",") : ""; };
-  function mudarPrecoNovo(v: string) {
-    setPreco(v);
-    if (percCusto.trim()) setCusto(custoDoPct(v, percCusto));
-  }
   const [grade, setGrade] = useState("A");
   /** Nome parecido com outro produto: só cadastra se a pessoa confirmar que é outro produto. */
   const [confirmoOutro, setConfirmoOutro] = useState(false);
@@ -392,10 +385,9 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
         <div className="space-y-3">
           <div><Label>Nome</Label><Input value={titulo} onChange={(e) => setTitulo(e.target.value)} /></div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <div><Label>Preço (R$)</Label><Input value={preco} onChange={(e) => mudarPrecoNovo(e.target.value)} inputMode="decimal" /></div>
+            <div><Label>Preço (R$)</Label><Input value={preco} onChange={(e) => setPreco(e.target.value)} inputMode="decimal" /></div>
             <div><Label>Quantidade</Label><Input value={qtd} onChange={(e) => setQtd(e.target.value)} inputMode="decimal" /></div>
-            <div><Label>Custo % do preço</Label><Input value={percCusto} onChange={(e) => { setPercCusto(e.target.value); setCusto(custoDoPct(preco, e.target.value)); }} inputMode="decimal" placeholder="ex.: 45" title="Custo = preço × % (a margem negociada)" /></div>
-            <div><Label>Custo (R$)</Label><Input value={custo} onChange={(e) => { setCusto(e.target.value); setPercCusto(pctDoCusto(e.target.value, preco)); }} inputMode="decimal" placeholder="opcional" title="Ou digite o valor do custo; o % se ajusta" /></div>
+            <CampoCusto custo={custo} onCusto={setCusto} preco={preco} />
             <div>
               <Label>Grade</Label>
               <select value={grade} onChange={(e) => setGrade(e.target.value)} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
@@ -457,13 +449,9 @@ function EditarProdutoDialog({ produto, outros, podePreco, verCusto, onClose, on
   const [precoML, setPrecoML] = useState(produto.preco_de != null ? String(Number(produto.preco_de)) : "");
   const descDe = (p: number | null, ml: number | null) => (p != null && ml ? String(Math.round((1 - p / ml) * 1000) / 10) : "");
   const [desc, setDesc] = useState(descDe(Number(produto.preco_venda), produto.preco_de != null ? Number(produto.preco_de) : null));
-  // custo em % do preço de venda (muda um, recalcula o outro)
-  const pctDe = (c: number | null, p: number | null) => (c != null && p ? String(Math.round((c / p) * 1000) / 10) : "");
-  const [percCusto, setPercCusto] = useState(pctDe(produto.custo_unit != null ? Number(produto.custo_unit) : null, Number(produto.preco_venda)));
   const [salvando, setSalvando] = useState(false);
   function mudarPreco(v: string) {
     setPreco(v);
-    setPercCusto(pctDe(lerNumero(custo), lerNumero(v)));
     setDesc(descDe(lerNumero(v), lerNumero(precoML)));
   }
   /** Desconto % ou preço ML mudou: recalcula só o preço de venda (o custo não muda). */
@@ -473,7 +461,6 @@ function EditarProdutoDialog({ produto, outros, podePreco, verCusto, onClose, on
     if (!m || n == null) return;
     const novo = String(Math.round(m * (100 - n)) / 100);
     setPreco(novo);
-    setPercCusto(pctDe(lerNumero(custo), lerNumero(novo)));
   }
   const achado = acharDuplicado(outros, { titulo, codigo_barras: ean }, (x) => x.id === produto.id);
   const parecidos = !achado && titulo.trim() !== produto.titulo ? acharParecidos(outros, { titulo }, (x) => x.id === produto.id) : [];
@@ -547,23 +534,7 @@ function EditarProdutoDialog({ produto, outros, podePreco, verCusto, onClose, on
               <Input value={preco} onChange={(e) => mudarPreco(e.target.value)} inputMode="decimal" className="font-semibold" disabled={!podePreco} title={podePreco ? undefined : "Sem permissão para alterar preço"} />
             </div>
             {verCusto && <p className="col-span-2 border-t pt-2 text-xs text-muted-foreground">Custo (só controle interno: não sai na etiqueta e não muda o preço de venda)</p>}
-            {verCusto && <div><Label>Custo (R$)</Label><Input value={custo} onChange={(e) => { setCusto(e.target.value); setPercCusto(pctDe(lerNumero(e.target.value), lerNumero(preco))); }} inputMode="decimal" placeholder="opcional" /></div>}
-            {verCusto && (
-              <div>
-                <Label>Custo % do preço</Label>
-                <Input
-                  value={percCusto}
-                  onChange={(e) => {
-                    setPercCusto(e.target.value);
-                    const n = lerNumero(e.target.value);
-                    const p = lerNumero(preco);
-                    if (n != null && p) setCusto(String(Math.round(p * n) / 100));
-                  }}
-                  inputMode="decimal"
-                  placeholder="%"
-                />
-              </div>
-            )}
+            {verCusto && <CampoCusto custo={custo} onCusto={setCusto} preco={preco} />}
           </div>
           {!podePreco && <p className="text-xs text-muted-foreground">Preço travado: seu usuário não tem a permissão "Alterar preço de venda".</p>}
           <div className="flex justify-end gap-2">
