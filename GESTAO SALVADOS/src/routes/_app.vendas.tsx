@@ -177,7 +177,7 @@ function PaginaVendas() {
                       <td className="py-2 whitespace-nowrap">
                         <Button size="icon" variant="ghost" title="Comprovante" onClick={async () => { const e = await imprimirComprovanteDaVenda(v.id, nomeLoja(v.loja_id)); if (e) toast.error(e); }}><Printer /></Button>
                         <Button size="icon" variant="ghost" onClick={() => abrir(v)}>{aberta === v.id ? <ChevronUp /> : <ChevronDown />}</Button>
-                        {podeEditar && v.status === "finalizada" && <Button size="icon" variant="ghost" title="Editar data/hora e forma de pagamento" onClick={() => setEditando(v)}><Pencil /></Button>}
+                        {v.status === "finalizada" && <Button size="icon" variant="ghost" title={podeEditar ? "Editar data/hora e forma de pagamento" : "Pedir alteração de data/hora ou pagamento"} onClick={() => setEditando(v)}><Pencil /></Button>}
                         {gestor && podeAcao("vendas.cancelar") && v.status === "finalizada" && v.origem === "pdv" && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => cancelar(v)}>Cancelar</Button>}
                       </td>
                     </tr>
@@ -214,7 +214,7 @@ function PaginaVendas() {
       </Card>
       </>}
       {retroativa && <VendaRetroativaDialog onClose={() => setRetroativa(false)} onFeito={carregar} />}
-      {editando && <EditarVendaDialog venda={editando} onClose={() => setEditando(null)} onFeito={() => { setEdicoes((x) => { const n = { ...x }; delete n[editando.id]; return n; }); setAberta(null); carregar(); }} />}
+      {editando && <EditarVendaDialog venda={editando} podeEditar={podeEditar} onClose={() => setEditando(null)} onFeito={() => { setEdicoes((x) => { const n = { ...x }; delete n[editando.id]; return n; }); setAberta(null); carregar(); }} />}
     </div>
   );
 }

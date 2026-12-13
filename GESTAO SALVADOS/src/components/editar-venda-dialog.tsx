@@ -1,9 +1,14 @@
 // Editar data/hora e forma de pagamento de uma venda (sem cancelar). Itens, valores e estoque não mudam.
-// Só para quem tem a ação "Editar data e pagamento da venda" (o banco confere de novo em editar_venda).
-import { useEffect, useState } from "react";
-import { Loader2, Plus, Save, Trash2 } from "lucide-react";
+// Quem tem a ação "Editar data e pagamento da venda" salva direto (o banco confere de novo em editar_venda).
+// Quem não tem PEDE (vale 15 min): quem autoriza digita a senha ali mesmo ou aprova pelo aviso na tela.
+import { useEffect, useRef, useState } from "react";
+import { BellRing, Check, KeyRound, Loader2, Plus, Save, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/lib/supabase";
+import { clienteTemporario, supabase } from "@/lib/supabase";
+import { useAuth } from "@/lib/auth";
+import { usePermissoes } from "@/lib/permissoes";
+import { FORMA_LABEL } from "@/lib/caixa";
+import { fmtDate } from "@/lib/format";
 import { FORMAS } from "@/lib/caixa";
 import { fmtBRL } from "@/lib/format";
 import { lerNumero } from "@/lib/precificacao";
@@ -22,7 +27,7 @@ export interface VendaEditavel { id: string; numero: number; loja_id: string; to
 const horaSP = (iso: string) => new Intl.DateTimeFormat("pt-BR", { timeZone: SALE_TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 const arred = (n: number) => Math.round(n * 100) / 100;
 
-export function EditarVendaDialog({ venda, onClose, onFeito }: { venda: VendaEditavel; onClose: () => void; onFeito: () => void }) {
+export function EditarVendaDialog({ venda, podeEditar, onClose, onFeito }: { venda: VendaEditavel; podeEditar: boolean; onClose: () => void; onFeito: () => void }) {
   const [data, setData] = useState(formatLocalDateInput(venda.data_venda));
   const [hora, setHora] = useState(horaSP(venda.data_venda));
   const [formas, setFormas] = useState<FormaCad[]>(FORMAS.map((f) => ({ id: f.id, nome: f.label, tipo: f.id })));
@@ -30,6 +35,10 @@ export function EditarVendaDialog({ venda, onClose, onFeito }: { venda: VendaEdi
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [motivo, setMotivo] = useState("");
   const [salvando, setSalvando] = useState(false);
+  // sem permissão: pedido de autorização
+  const [pedidoId, setPedidoId] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [senha, setSenha] = useState("");
 
   useEffect(() => {
     Promise.all([
@@ -56,22 +65,78 @@ export function EditarVendaDialog({ venda, onClose, onFeito }: { venda: VendaEdi
   const erroPag = pago < total ? `Falta ${fmtBRL(total - pago)}` : troco > dinheiro ? "Troco só pode sair de pagamento em dinheiro" : "";
   const mudar = (i: number, p: Partial<Linha>) => setLinhas((ls) => ls.map((l, k) => (k === i ? { ...l, ...p } : l)));
 
+  const dados = () => ({
+    _venda_id: venda.id,
+    _data_venda: saleDateTimePartsToIso(data, hora),
+    _pagamentos: linhas.map((l) => ({ forma: formas.find((f) => f.id === l.formaCad)?.tipo ?? "outro", valor: lerNumero(l.valor), meio_id: l.meio || null })),
+    _motivo: motivo.trim(),
+  });
+
   async function salvar() {
     if (!motivo.trim()) return toast.error("Informe o motivo da alteração.");
     if (erroPag) return toast.error(erroPag);
     setSalvando(true);
-    const { data: msg, error } = await supabase.rpc("editar_venda", {
-      _venda_id: venda.id,
-      _data_venda: saleDateTimePartsToIso(data, hora),
-      _pagamentos: linhas.map((l) => ({ forma: formas.find((f) => f.id === l.formaCad)?.tipo ?? "outro", valor: lerNumero(l.valor), meio_id: l.meio || null })),
-      _motivo: motivo.trim(),
-    });
+    const { data: msg, error } = await supabase.rpc("editar_venda", dados());
     setSalvando(false);
     if (error) return toast.error(error.message);
     toast.success(String(msg));
     onFeito();
     onClose();
   }
+
+  async function pedir(): Promise<string | null> {
+    if (!motivo.trim()) { toast.error("Informe o motivo da alteração."); return null; }
+    if (erroPag) { toast.error(erroPag); return null; }
+    const { data: id, error } = await supabase.rpc("pedir_edicao_venda", dados());
+    if (error) { toast.error(error.message); return null; }
+    return id as string;
+  }
+
+  async function autorizarAqui(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email.trim() || !senha) return toast.error("Quem autoriza digita o e-mail e a senha dele.");
+    setSalvando(true);
+    const tmp = clienteTemporario();
+    try {
+      const id = await pedir();
+      if (!id) return;
+      const { error: eLogin } = await tmp.auth.signInWithPassword({ email: email.trim(), password: senha });
+      if (eLogin) throw new Error("E-mail ou senha de quem autoriza inválidos.");
+      const { data: msg, error } = await tmp.rpc("responder_edicao_venda", { _id: id, _aprovar: true, _modo: "senha" });
+      if (error) { await supabase.rpc("cancelar_pedido_edicao_venda", { _id: id }); throw new Error(error.message); }
+      toast.success(`${msg} (autorizado)`);
+      onFeito();
+      onClose();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      await tmp.auth.signOut({ scope: "local" }).catch(() => {});
+      setSenha("");
+      setSalvando(false);
+    }
+  }
+
+  async function pedirDistancia() {
+    setSalvando(true);
+    const id = await pedir();
+    setSalvando(false);
+    if (!id) return;
+    setPedidoId(id);
+    toast.success("Pedido enviado. Assim que autorizarem, a venda muda sozinha.");
+  }
+
+  // pedido à distância: confere a cada 4 segundos
+  useEffect(() => {
+    if (!pedidoId) return;
+    const t = window.setInterval(async () => {
+      const { data: p } = await supabase.from("pedidos_edicao_venda").select("status, expira_em").eq("id", pedidoId).maybeSingle();
+      if (!p) return;
+      if (p.status === "aprovado") { window.clearInterval(t); toast.success(`Venda nº ${venda.numero} alterada (autorizado).`); onFeito(); onClose(); }
+      else if (p.status === "negado") { window.clearInterval(t); setPedidoId(null); toast.error("O pedido de alteração foi NEGADO."); }
+      else if (p.status !== "pendente" || new Date(p.expira_em).getTime() < Date.now()) { window.clearInterval(t); setPedidoId(null); toast.error("O pedido venceu (15 minutos). Peça de novo."); }
+    }, 4000);
+    return () => window.clearInterval(t);
+  }, [pedidoId]);
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
@@ -118,9 +183,97 @@ export function EditarVendaDialog({ venda, onClose, onFeito }: { venda: VendaEdi
           </div>
 
           <div><Label>Motivo da alteração</Label><Input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: cliente pagou no pix, não em dinheiro" /></div>
-          <Button className="w-full" onClick={salvar} disabled={salvando || !!erroPag || !motivo.trim()}>{salvando ? <Loader2 className="animate-spin" /> : <Save />} Salvar alteração</Button>
+          {podeEditar ? (
+            <Button className="w-full" onClick={salvar} disabled={salvando || !!erroPag || !motivo.trim()}>{salvando ? <Loader2 className="animate-spin" /> : <Save />} Salvar alteração</Button>
+          ) : pedidoId ? (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 rounded-md border-2 border-warning bg-warning/15 p-3 text-sm">
+                <Loader2 className="size-4 shrink-0 animate-spin" />
+                <div><b>Aguardando autorização…</b> O pedido apareceu para quem pode autorizar. Vale 15 minutos.</div>
+              </div>
+              <Button variant="ghost" className="text-destructive" onClick={async () => { await supabase.rpc("cancelar_pedido_edicao_venda", { _id: pedidoId }); setPedidoId(null); }}><X /> Cancelar o pedido</Button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <p className="rounded bg-muted p-2 text-xs">Você não tem a permissão de editar venda. Peça a autorização de quem tem:</p>
+              <form onSubmit={autorizarAqui} className="space-y-2 rounded-md border p-3">
+                <div className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="size-4" /> Quem autoriza está aqui</div>
+                <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-mail de quem autoriza" autoComplete="off" inputMode="email" />
+                <Input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="Senha" autoComplete="new-password" />
+                <Button type="submit" className="w-full" disabled={salvando || !!erroPag || !motivo.trim()}>{salvando ? <Loader2 className="animate-spin" /> : <Check />} Autorizar e salvar</Button>
+              </form>
+              <div className="space-y-2 rounded-md border p-3">
+                <div className="flex items-center gap-2 text-sm font-semibold"><Send className="size-4" /> Pedir à distância</div>
+                <p className="text-xs text-muted-foreground">O pedido aparece na tela de quem pode autorizar. Vale por 15 minutos.</p>
+                <Button variant="outline" className="w-full" onClick={pedirDistancia} disabled={salvando || !!erroPag || !motivo.trim()}><Send /> Enviar pedido</Button>
+              </div>
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+interface PedidoEdicao {
+  id: string; loja_nome: string; solicitante_nome: string | null; venda_numero: number; venda_total: number;
+  data_atual: string; pagamentos_atuais: { forma: string; valor: number }[]; data_nova: string; pagamentos_novos: { forma: string; valor: number }[] | null; motivo: string;
+}
+const pagTxt = (ps: { forma: string; valor: number }[] | null) => (ps ?? []).map((p) => `${FORMA_LABEL[p.forma] ?? p.forma} ${fmtBRL(Number(p.valor))}`).join(" + ");
+
+/** Aviso para quem pode editar venda: pedidos de alteração de outros usuários (Aprovar / Negar). */
+export function AvisoPedidosEdicao() {
+  const { role, user } = useAuth();
+  const { podeAcao } = usePermissoes();
+  const pode = !!user && (role === "admin" || podeAcao("vendas.editar"));
+  const [pend, setPend] = useState<PedidoEdicao[]>([]);
+  const [ocupado, setOcupado] = useState("");
+  const vistos = useRef(new Set<string>());
+  async function carregar() {
+    const { data, error } = await supabase.rpc("pedidos_edicao_venda_painel");
+    if (error) return;
+    const l = (data ?? []) as PedidoEdicao[];
+    if (l.some((p) => !vistos.current.has(p.id))) {
+      try { const c = new AudioContext(); const o = c.createOscillator(); const g = c.createGain(); o.frequency.value = 760; g.gain.value = 0.08; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + 0.25); } catch { /* sem som */ }
+    }
+    l.forEach((p) => vistos.current.add(p.id));
+    setPend(l);
+  }
+  useEffect(() => {
+    if (!pode) { setPend([]); return; }
+    carregar();
+    const t = window.setInterval(carregar, 10_000);
+    return () => window.clearInterval(t);
+  }, [pode]);
+  async function responder(p: PedidoEdicao, aprovar: boolean) {
+    setOcupado(p.id);
+    const { data, error } = await supabase.rpc("responder_edicao_venda", { _id: p.id, _aprovar: aprovar, _modo: "remoto" });
+    setOcupado("");
+    if (error) toast.error(error.message); else toast.success(aprovar ? String(data) : "Pedido negado.");
+    carregar();
+  }
+  if (!pend.length) return null;
+  return (
+    <div className="space-y-2">
+      {pend.slice(0, 3).map((p) => {
+        const mudaData = p.data_nova !== p.data_atual && fmtDate(p.data_nova) !== fmtDate(p.data_atual);
+        const mudaPag = p.pagamentos_novos && pagTxt(p.pagamentos_novos) !== pagTxt(p.pagamentos_atuais);
+        return (
+          <div key={p.id} className="rounded-lg border-2 border-warning bg-background p-3 shadow-xl">
+            <div className="flex items-center gap-2 text-sm font-bold"><BellRing className="size-4 text-warning" /> Alterar venda nº {p.venda_numero} · {p.loja_nome}</div>
+            <div className="mt-1 text-sm"><b>{p.solicitante_nome ?? "Vendedor"}</b> pede para alterar a venda de {fmtBRL(Number(p.venda_total))}:</div>
+            <ul className="mt-1 list-disc pl-5 text-xs">
+              {mudaData && <li>Data: {fmtDate(p.data_atual)} → <b>{fmtDate(p.data_nova)}</b></li>}
+              {mudaPag && <li>Pagamento: {pagTxt(p.pagamentos_atuais)} → <b>{pagTxt(p.pagamentos_novos)}</b></li>}
+            </ul>
+            <div className="mt-1 text-xs italic text-muted-foreground">“{p.motivo}”</div>
+            <div className="mt-2 flex gap-2">
+              <Button size="sm" className="flex-1" disabled={ocupado === p.id} onClick={() => responder(p, true)}>{ocupado === p.id ? <Loader2 className="animate-spin" /> : <Check />} Aprovar</Button>
+              <Button size="sm" variant="outline" className="flex-1 text-destructive" disabled={ocupado === p.id} onClick={() => responder(p, false)}><X /> Negar</Button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }

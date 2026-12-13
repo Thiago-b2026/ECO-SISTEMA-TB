@@ -601,3 +601,7 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   refaz esperado/diferença do caixa se ele já estava fechado e o dinheiro mudou; histórico em `vendas_edicoes`.
   Tela: lápis em Vendas e notas → `src/components/editar-venda-dialog.tsx`; histórico aparece ao abrir a venda.
   Regra combinada: toda função nova com controle ganha flag em Permissões + teste com e sem a permissão.
+- **Pedido de alteração de venda (13/12, migration 0049 APLICADA):** quem não tem `vendas.editar` pede
+  (`pedir_edicao_venda`, vale 15 min); quem tem (ou admin) responde com senha no balcão ou pelo aviso
+  (`responder_edicao_venda`, aplica via `_aplicar_edicao_venda`). Aviso `AvisoPedidosEdicao` dentro de AvisosFlutuantes.
+  Histórico em `vendas_edicoes.autorizado_por`.

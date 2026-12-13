@@ -35,5 +35,9 @@ describe("ações especiais novas (13/12): aparecem no editor e começam desliga
     expect(sql).toContain("a.chave = 'vendas.editar' and a.permitido");
     const sql45 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261213000045_autorizacao_desconto.sql"), "utf8");
     expect(sql45).toContain("a.chave = 'vendas.autorizar_desconto' and a.permitido");
+    // pedido de alteração de venda: só quem tem "vendas.editar" (ou admin) responde
+    const sql49 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261213000049_pedido_edicao_venda.sql"), "utf8");
+    expect(sql49).toMatch(/responder_edicao_venda[\s\S]*pode_editar_venda\(auth\.uid\(\)\)/);
+    expect(sql49).toContain("Ninguém autoriza o próprio pedido");
   });
 });
