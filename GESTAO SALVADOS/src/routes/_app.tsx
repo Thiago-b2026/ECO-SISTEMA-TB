@@ -69,6 +69,8 @@ function AppShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [open, setOpen] = useState(false);
   const perm = usePermissoes();
+  // Trocar a loja remonta a tela aberta: ela busca tudo de novo já com a loja nova (sem precisar apertar F5)
+  const { lojaAtual } = useLoja();
   const items = NAV.filter((n) => itemVisivel(n, perm));
   const ativo = (to: string) => pathname === to || pathname.startsWith(to + "/");
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
@@ -172,7 +174,7 @@ function AppShell() {
         </header>
         <AvisoModoLegado />
         <main className="flex-1">
-          <GuardTela><Outlet /></GuardTela>
+          <GuardTela key={lojaAtual || "sem-loja"}><Outlet /></GuardTela>
         </main>
       </div>
     </div>

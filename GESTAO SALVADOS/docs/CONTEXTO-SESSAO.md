@@ -561,3 +561,6 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
     → 57,01 / de 69,71), a oferta da variação fica de reserva (pode ser de outro vendedor: 63,34). Inserir produto → Link mostra
     "Extensão X instalada". Se a pessoa "atualizou" e nada mudou: o Extrair tudo cria outra pasta e o Chrome segue na antiga →
     remover a extensão e "Carregar sem compactação" na pasta nova (a que tem o manifest.json).
+- **Trocar a loja atualiza a tela na hora (12/12):** várias telas buscavam os dados só ao abrir e não olhavam a loja (precisava F5).
+  Agora o `_app.tsx` remonta a tela aberta com `key={lojaAtual}` no GuardTela, e a `/frente` remonta o PDV com `key={filtroLoja}`
+  (o carrinho recomeça: não dá para vender produto de uma loja na outra).
