@@ -7,7 +7,7 @@ import { fmtDate } from "@/lib/format";
 import { lerTerminal, salvarTerminal } from "@/lib/terminal";
 import { Button } from "@/components/ui/button";
 import { PdvTela } from "@/components/pdv-tela";
-import { AvisoAutorizacoes } from "@/components/autorizacao-desconto";
+import { AvisosFlutuantes } from "@/components/autorizacao-desconto";
 import { EscolherEmpresa } from "@/components/escolher-empresa";
 import { PermissoesProvider, usePermissoes } from "@/lib/permissoes";
 import { AcessoNegado } from "@/components/guard-tela";
@@ -68,7 +68,7 @@ function Frente() {
         <Button size="sm" variant="ghost" className="text-sidebar-foreground hover:bg-sidebar-accent" onClick={signOut}><LogOut /> Sair</Button>
       </header>
       <main className="flex-1">
-        {precisaEscolher ? <EscolherEmpresa /> : filtroLoja ? <PermissoesProvider key={filtroLoja}><TravaPdv><PdvTela /></TravaPdv><AvisoAutorizacoes /></PermissoesProvider> : <p className="p-6 text-sm text-muted-foreground">Escolha a loja no topo para começar.</p>}
+        {precisaEscolher ? <EscolherEmpresa /> : filtroLoja ? <PermissoesProvider key={filtroLoja}><TravaPdv><PdvTela /></TravaPdv><AvisosFlutuantes /></PermissoesProvider> : <p className="p-6 text-sm text-muted-foreground">Escolha a loja no topo para começar.</p>}
       </main>
     </div>
   );

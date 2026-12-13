@@ -585,3 +585,10 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
     da tela + bipe, a cada 10 s) no `_app.tsx` e na `frente.tsx` para quem pode autorizar. Só aparece com o sistema aberto
     (notificação no celular com o sistema fechado = etapa futura, se pedirem).
 - **Lote:** botão "Ver só os X que faltam" na faixa amarela e o motivo em cada item ("falta aprovar / dar preço / clicar em Lançar").
+- **Pedido de estoque de outra loja (13/12, migration 0046 APLICADA):** PDV sem estoque → `procurarSemEstoque` (lote não lançado,
+  `estoque_outras_lojas(_loja_id,_termo)` por nome/EAN — SKU não, e produtos zerados desta loja). Caixa amarela com "Pedir"
+  (`pedir_estoque`) ou vermelha "ESTOQUE ZERADO" / "PRODUTO NÃO CADASTRADO". Tabela `pedidos_estoque`; quem responde
+  (`responder_pedido_estoque`: Transferir = `enviar_transferencia` de verdade, ou Negar) = perfil de estoque + loja de origem +
+  tela `pdv.transferencias`. Avisos no canto: `AvisosFlutuantes` (desconto + estoque) em `_app.tsx` e `frente.tsx`;
+  vendedor acompanha em "Meus pedidos de estoque" (`meus_pedidos_estoque`). Recebimento continua em Estoque → Transferências.
+- **Dashboard e Relatórios abrem no mês atual (01 até hoje)**, não mais "últimos 14/30 dias" (que pegavam o mês anterior).

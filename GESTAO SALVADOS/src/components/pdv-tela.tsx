@@ -17,6 +17,7 @@ import { imprimirComprovanteDaVenda } from "@/lib/comprovante";
 import { Printer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { lerAutorizacao, PedirAutorizacaoDialog, type PedidoAut } from "@/components/autorizacao-desconto";
+import { MeusPedidosEstoque, PainelSemEstoque, procurarSemEstoque, type SemEstoque } from "@/components/pedido-estoque";
 
 
 interface ProdutoPdv {
@@ -52,7 +53,13 @@ export function PdvTela() {
   const [busca, setBusca] = useState("");
   const [resultados, setResultados] = useState<ProdutoPdv[]>([]);
   /** Não achou no estoque, mas está num lote da loja ainda não lançado (explica por que não aparece) */
-  const [noLote, setNoLote] = useState<{ termo: string; achados: { lote_nome: string; titulo: string; quantidade: number; pronto: boolean }[] } | null>(null);
+  // produto sem estoque aqui: onde mais ele está (lote não lançado / outras lojas)
+  const [semEstoque, setSemEstoque] = useState<SemEstoque | null>(null);
+  async function mostrarSemEstoque(termo: string, nome?: string) {
+    if (!filtroLoja) return;
+    const r = await procurarSemEstoque(filtroLoja, termo, nome);
+    setSemEstoque({ ...r, termo: nome ?? termo });
+  }
   const [carrinho, setCarrinho] = useState<ItemCarrinho[]>([]);
   const [descontoVenda, setDescontoVenda] = useState("");
   const { podeAcao, limiteDesconto } = usePermissoes();
@@ -124,6 +131,14 @@ export function PdvTela() {
   }, [falta]);
 
   function adicionar(p: ProdutoPdv) {
+    // sem estoque aqui: mostra se tem num lote ou em outra loja (e deixa pedir)
+    if (Number(p.estoque_atual) < 1 && !carrinho.some((i) => i.id === p.id)) {
+      setBusca("");
+      setResultados([]);
+      const cb = (p.codigo_barras ?? "").replace(/\D/g, "");
+      void mostrarSemEstoque(cb.length >= 8 ? cb : p.titulo, p.titulo);
+      return;
+    }
     setCarrinho((c) => {
       const ex = c.find((i) => i.id === p.id);
       if (ex) {
@@ -135,7 +150,7 @@ export function PdvTela() {
     });
     setBusca("");
     setResultados([]);
-    setNoLote(null);
+    setSemEstoque(null);
     campo.current?.focus();
   }
 
@@ -143,7 +158,7 @@ export function PdvTela() {
     e.preventDefault();
     const t = busca.trim();
     if (!t || !filtroLoja) return;
-    setNoLote(null);
+    setSemEstoque(null);
     const cols = "id, sku, codigo_barras, titulo, preco_venda, estoque_atual";
     // 1) código exato (bipado): SKU ou EAN — só letras/números/hífen entram no filtro
     const cod = t.toUpperCase().replace(/[^A-Z0-9-]/g, "");
@@ -157,13 +172,8 @@ export function PdvTela() {
     const { data } = await supabase.from("produtos").select(cols).eq("loja_id", filtroLoja).eq("ativo", true)
       .gt("estoque_atual", 0).ilike("titulo", `%${t.replace(/[%_]/g, "")}%`).order("titulo").limit(20);
     setResultados((data ?? []) as ProdutoPdv[]);
-    if (!data?.length) {
-      // Não está no estoque: confere se está num lote da loja que ainda não foi lançado
-      const { data: lote } = await supabase.rpc("produtos_em_lote_nao_lancado", { _loja_id: filtroLoja, _termo: t });
-      const achados = (lote ?? []) as { lote_nome: string; titulo: string; quantidade: number; pronto: boolean }[];
-      if (achados.length) setNoLote({ termo: t, achados });
-      else toast.info("Nenhum produto encontrado.");
-    }
+    // Não está no estoque: confere se está num lote não lançado ou em outra loja
+    if (!data?.length) await mostrarSemEstoque(t);
   }
 
   function alterar(id: string, patch: Partial<ItemCarrinho>) {
@@ -237,20 +247,8 @@ export function PdvTela() {
             <Input ref={campo} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Bipe o código ou digite o nome e Enter" className="h-12 pl-10 text-base" autoFocus />
           </div>
         </form>
-        {noLote && (
-          <div className="rounded-md border-2 border-warning bg-warning/15 p-3 text-sm">
-            <div className="flex items-start justify-between gap-2">
-              <div className="font-bold">⚠️ "{noLote.termo}" não está no estoque, mas está num lote que ainda não foi lançado:</div>
-              <Button size="icon" variant="ghost" className="size-6" onClick={() => setNoLote(null)}><X /></Button>
-            </div>
-            <ul className="my-1 list-disc pl-5">
-              {noLote.achados.map((a, k) => (
-                <li key={k}><b>{a.titulo}</b> · {a.quantidade} un. · lote <b>{a.lote_nome}</b>{a.pronto ? "" : " (ainda falta aprovar ou dar preço)"}</li>
-              ))}
-            </ul>
-            <div className="text-xs">Para vender, peça para quem cuida do estoque abrir o lote e clicar em <b>Lançar no estoque</b>.</div>
-          </div>
-        )}
+        {semEstoque && filtroLoja && <PainelSemEstoque key={semEstoque.termo} lojaId={filtroLoja} info={semEstoque} onClose={() => setSemEstoque(null)} />}
+        {filtroLoja && <MeusPedidosEstoque lojaId={filtroLoja} />}
         {resultados.length > 0 && (
           <Card className="divide-y">
             {resultados.map((p) => (

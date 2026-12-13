@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AvisoPedidosEstoque } from "@/components/pedido-estoque";
 
 export interface PedidoAut { id: string; pct: number; status: "pendente" | "aprovada" | "negada" | "cancelada" | "usada" }
 
@@ -182,7 +183,7 @@ export function AvisoAutorizacoes() {
 
   if (!pend.length) return null;
   return (
-    <div className="fixed bottom-4 right-4 z-50 w-[min(24rem,calc(100vw-2rem))] space-y-2">
+    <div className="space-y-2">
       {pend.slice(0, 3).map((p) => (
         <div key={p.id} className="rounded-lg border-2 border-warning bg-background p-3 shadow-xl">
           <div className="flex items-center gap-2 text-sm font-bold"><BellRing className="size-4 text-warning" /> Pedido de desconto · {p.loja_nome}</div>
@@ -198,6 +199,16 @@ export function AvisoAutorizacoes() {
         </div>
       ))}
       {pend.length > 3 && <div className="rounded bg-warning px-2 py-1 text-center text-xs font-semibold text-warning-foreground">+{pend.length - 3} pedido(s)</div>}
+    </div>
+  );
+}
+
+/** Canto da tela: pedidos de desconto e de estoque esperando resposta (para quem pode responder). */
+export function AvisosFlutuantes() {
+  return (
+    <div className="fixed bottom-4 right-4 z-50 w-[min(24rem,calc(100vw-2rem))] space-y-2">
+      <AvisoAutorizacoes />
+      <AvisoPedidosEstoque />
     </div>
   );
 }

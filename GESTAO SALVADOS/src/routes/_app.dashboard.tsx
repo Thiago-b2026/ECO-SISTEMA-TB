@@ -43,6 +43,8 @@ function Resumo() {
   const gestor = role === "admin" || role === "gerente";
   const { filtroLoja, lojas } = useLoja();
   const hoje = formatLocalDateInput();
+  // gráficos do mês atual: do dia 01 até hoje (sem pegar o mês anterior)
+  const iniMes = hoje.slice(0, 8) + "01";
   const [hj, setHj] = useState<Rel | null>(null);
   const [ontem, setOntem] = useState<Rel | null>(null);
   const [quinze, setQuinze] = useState<Rel | null>(null);
@@ -56,8 +58,8 @@ function Resumo() {
     Promise.all([
       supabase.rpc("relatorio_vendas", { _loja_id: filtroLoja, _de: hoje, _ate: hoje }),
       supabase.rpc("relatorio_vendas", { _loja_id: filtroLoja, _de: ont, _ate: ont }),
-      supabase.rpc("relatorio_vendas", { _loja_id: filtroLoja, _de: diasAtras(13), _ate: hoje }),
-      supabase.rpc("relatorio_abc", { _loja_id: filtroLoja, _de: diasAtras(29), _ate: hoje }),
+      supabase.rpc("relatorio_vendas", { _loja_id: filtroLoja, _de: iniMes, _ate: hoje }),
+      supabase.rpc("relatorio_abc", { _loja_id: filtroLoja, _de: iniMes, _ate: hoje }),
     ]).then(([a, b, c, d]) => {
       setHj(a.data as Rel);
       setOntem(b.data as Rel);
@@ -87,7 +89,7 @@ function Resumo() {
   }, [filtroLoja]);
 
   const variacao = hj && ontem && Number(ontem.faturamento) > 0 ? ((Number(hj.faturamento) - Number(ontem.faturamento)) / Number(ontem.faturamento)) * 100 : null;
-  const dias14 = Array.from({ length: 14 }, (_, i) => diasAtras(13 - i)).map((d) => {
+  const diasMes = Array.from({ length: Number(hoje.slice(8, 10)) }, (_, i) => hoje.slice(0, 8) + String(i + 1).padStart(2, "0")).map((d) => {
     const x = quinze?.por_dia?.find((p) => p.dia === d);
     return { nome: fmtDateOnly(d + "T12:00:00").slice(0, 5), valor: Number(x?.valor ?? 0), dica: `${fmtDateOnly(d + "T12:00:00")}: ${fmtBRL(Number(x?.valor ?? 0))} em ${x?.vendas ?? 0} vendas` };
   });
@@ -116,8 +118,8 @@ function Resumo() {
             </div>
           )}
           <div className="grid gap-3 lg:grid-cols-2">
-            <Barras titulo="Vendas nos últimos 14 dias" dados={dias14} />
-            <Barras titulo="Mais vendidos (30 dias)" dados={top.map((t) => ({ nome: t.descricao, valor: Number(t.receita), dica: `${t.descricao}: ${fmtBRL(Number(t.receita))} · ${Number(t.quantidade)} un.` }))} />
+            <Barras titulo={`Vendas neste mês (01 a ${fmtDateOnly(hoje + "T12:00:00").slice(0, 5)}) · ${fmtBRL(Number(quinze?.faturamento ?? 0))} em ${quinze?.vendas ?? 0} vendas`} dados={diasMes} />
+            <Barras titulo="Mais vendidos neste mês" dados={top.map((t) => ({ nome: t.descricao, valor: Number(t.receita), dica: `${t.descricao}: ${fmtBRL(Number(t.receita))} · ${Number(t.quantidade)} un.` }))} />
           </div>
           {fin.vencidos > 0 && gestor && (
             <Card className="p-3 flex items-center gap-2 text-sm border-destructive/40">

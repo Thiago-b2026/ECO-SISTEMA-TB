@@ -70,7 +70,7 @@ export function PaginaRelatorios() {
   const [aba, setAba] = useState<"resultados" | "auditoria">("resultados");
   const hoje = formatLocalDateInput();
   const ATALHOS = atalhos(hoje);
-  const [de, setDe] = useState(ATALHOS[2].de); // padrão: últimos 30 dias (nunca abre zerado no dia 1º)
+  const [de, setDe] = useState(ATALHOS[3].de); // padrão: este mês (do dia 01 até hoje), sem pegar o mês anterior
   const [ate, setAte] = useState(hoje);
   const [dias, setDias] = useState(30);
   const [rel, setRel] = useState<RelVendas | null>(null);
