@@ -329,6 +329,14 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
   const [qtd, setQtd] = useState("1");
   const [ean, setEan] = useState("");
   const [custo, setCusto] = useState("");
+  // custo pelo % do preço ou pelo valor (a margem real negociada) — muda um, recalcula o outro
+  const [percCusto, setPercCusto] = useState("");
+  const custoDoPct = (p: string, pct: string) => { const a = lerNumero(p), b = lerNumero(pct); return a && b != null ? String(Math.round(a * b) / 100).replace(".", ",") : ""; };
+  const pctDoCusto = (c: string, p: string) => { const a = lerNumero(c), b = lerNumero(p); return a != null && b ? String(Math.round((a / b) * 1000) / 10).replace(".", ",") : ""; };
+  function mudarPrecoNovo(v: string) {
+    setPreco(v);
+    if (percCusto.trim()) setCusto(custoDoPct(v, percCusto));
+  }
   const [grade, setGrade] = useState("A");
   /** Nome parecido com outro produto: só cadastra se a pessoa confirmar que é outro produto. */
   const [confirmoOutro, setConfirmoOutro] = useState(false);
@@ -383,10 +391,11 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
         </DialogHeader>
         <div className="space-y-3">
           <div><Label>Nome</Label><Input value={titulo} onChange={(e) => setTitulo(e.target.value)} /></div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div><Label>Preço (R$)</Label><Input value={preco} onChange={(e) => setPreco(e.target.value)} /></div>
-            <div><Label>Quantidade</Label><Input value={qtd} onChange={(e) => setQtd(e.target.value)} /></div>
-            <div><Label>Custo (R$)</Label><Input value={custo} onChange={(e) => setCusto(e.target.value)} placeholder="opcional" /></div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div><Label>Preço (R$)</Label><Input value={preco} onChange={(e) => mudarPrecoNovo(e.target.value)} inputMode="decimal" /></div>
+            <div><Label>Quantidade</Label><Input value={qtd} onChange={(e) => setQtd(e.target.value)} inputMode="decimal" /></div>
+            <div><Label>Custo % do preço</Label><Input value={percCusto} onChange={(e) => { setPercCusto(e.target.value); setCusto(custoDoPct(preco, e.target.value)); }} inputMode="decimal" placeholder="ex.: 45" title="Custo = preço × % (a margem negociada)" /></div>
+            <div><Label>Custo (R$)</Label><Input value={custo} onChange={(e) => { setCusto(e.target.value); setPercCusto(pctDoCusto(e.target.value, preco)); }} inputMode="decimal" placeholder="opcional" title="Ou digite o valor do custo; o % se ajusta" /></div>
             <div>
               <Label>Grade</Label>
               <select value={grade} onChange={(e) => setGrade(e.target.value)} className="h-9 w-full rounded-md border bg-background px-2 text-sm">

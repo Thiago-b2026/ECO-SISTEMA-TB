@@ -592,3 +592,7 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   tela `pdv.transferencias`. Avisos no canto: `AvisosFlutuantes` (desconto + estoque) em `_app.tsx` e `frente.tsx`;
   vendedor acompanha em "Meus pedidos de estoque" (`meus_pedidos_estoque`). Recebimento continua em Estoque → Transferências.
 - **Dashboard e Relatórios abrem no mês atual (01 até hoje)**, não mais "últimos 14/30 dias" (que pegavam o mês anterior).
+- **Custo 45% (13/12, migration 0047 APLICADA):** todos os produtos já cadastrados (as 2 lojas) ficaram com custo = 45% do preço
+  do ML (produto de lote) ou do preço cadastrado (avulso). Cópia do custo anterior em `backup.custo_produtos_20261213`
+  (schema `backup`, sem acesso pela API). Daqui para frente vale a margem real negociada: o cadastro avulso tem
+  "Custo % do preço" ↔ "Custo (R$)" (vazio por padrão). SKU (código interno) já é automático: A… avulso, P… lote.
