@@ -158,6 +158,7 @@ export function PaginaLotes() {
                   <th className="py-2 pr-2 text-right">Variedade</th>
                   <th className="py-2 pr-2 text-right">Pallets</th>
                   <th className="py-2 pr-2 text-right">Valor do lote / ticket</th>
+                  <th className="py-2 pr-2" title="Só o que está no estoque aparece no PDV">No estoque</th>
                   <th className="py-2 pr-2">Situação</th>
                   <th className="py-2 w-10"></th>
                 </tr>
@@ -183,6 +184,16 @@ export function PaginaLotes() {
                       <td className="py-2 pr-2 text-right whitespace-nowrap">
                         <div className="font-medium text-success">{fmtBRL(Number(l.valor_venda))}</div>
                         <div className="text-xs text-muted-foreground">{ticket != null ? fmtBRL(ticket) : "—"}</div>
+                      </td>
+                      <td className="py-2 pr-2 whitespace-nowrap">
+                        {l.itens_lancados == null ? "—" : (
+                          <>
+                            <div className={cn("font-semibold", (l.itens_fora_estoque ?? 0) === 0 && l.produtos_unicos > 0 ? "text-success" : l.itens_lancados === 0 ? "text-destructive" : "text-warning")}>
+                              {l.itens_lancados} de {l.itens_lancados + (l.itens_fora_estoque ?? 0)}
+                            </div>
+                            {(l.itens_prontos_lancar ?? 0) > 0 && <div className="text-xs text-warning">{l.itens_prontos_lancar} prontos p/ lançar</div>}
+                          </>
+                        )}
                       </td>
                       <td className="py-2 pr-2">
                         <div className="flex flex-wrap gap-1">

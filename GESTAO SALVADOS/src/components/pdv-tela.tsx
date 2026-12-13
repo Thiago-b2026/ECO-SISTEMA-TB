@@ -50,6 +50,8 @@ export function PdvTela() {
   const [caixa, setCaixa] = useState<Caixa | null | undefined>(undefined);
   const [busca, setBusca] = useState("");
   const [resultados, setResultados] = useState<ProdutoPdv[]>([]);
+  /** Não achou no estoque, mas está num lote da loja ainda não lançado (explica por que não aparece) */
+  const [noLote, setNoLote] = useState<{ termo: string; achados: { lote_nome: string; titulo: string; quantidade: number; pronto: boolean }[] } | null>(null);
   const [carrinho, setCarrinho] = useState<ItemCarrinho[]>([]);
   const [descontoVenda, setDescontoVenda] = useState("");
   const { podeAcao, limiteDesconto } = usePermissoes();
@@ -115,6 +117,7 @@ export function PdvTela() {
     });
     setBusca("");
     setResultados([]);
+    setNoLote(null);
     campo.current?.focus();
   }
 
@@ -122,6 +125,7 @@ export function PdvTela() {
     e.preventDefault();
     const t = busca.trim();
     if (!t || !filtroLoja) return;
+    setNoLote(null);
     const cols = "id, sku, codigo_barras, titulo, preco_venda, estoque_atual";
     // 1) código exato (bipado): SKU ou EAN — só letras/números/hífen entram no filtro
     const cod = t.toUpperCase().replace(/[^A-Z0-9-]/g, "");
@@ -134,8 +138,14 @@ export function PdvTela() {
     // 2) por nome
     const { data } = await supabase.from("produtos").select(cols).eq("loja_id", filtroLoja).eq("ativo", true)
       .gt("estoque_atual", 0).ilike("titulo", `%${t.replace(/[%_]/g, "")}%`).order("titulo").limit(20);
-    if (!data?.length) toast.info("Nenhum produto encontrado.");
     setResultados((data ?? []) as ProdutoPdv[]);
+    if (!data?.length) {
+      // Não está no estoque: confere se está num lote da loja que ainda não foi lançado
+      const { data: lote } = await supabase.rpc("produtos_em_lote_nao_lancado", { _loja_id: filtroLoja, _termo: t });
+      const achados = (lote ?? []) as { lote_nome: string; titulo: string; quantidade: number; pronto: boolean }[];
+      if (achados.length) setNoLote({ termo: t, achados });
+      else toast.info("Nenhum produto encontrado.");
+    }
   }
 
   function alterar(id: string, patch: Partial<ItemCarrinho>) {
@@ -204,6 +214,20 @@ export function PdvTela() {
             <Input ref={campo} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Bipe o código ou digite o nome e Enter" className="h-12 pl-10 text-base" autoFocus />
           </div>
         </form>
+        {noLote && (
+          <div className="rounded-md border-2 border-warning bg-warning/15 p-3 text-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="font-bold">⚠️ "{noLote.termo}" não está no estoque, mas está num lote que ainda não foi lançado:</div>
+              <Button size="icon" variant="ghost" className="size-6" onClick={() => setNoLote(null)}><X /></Button>
+            </div>
+            <ul className="my-1 list-disc pl-5">
+              {noLote.achados.map((a, k) => (
+                <li key={k}><b>{a.titulo}</b> · {a.quantidade} un. · lote <b>{a.lote_nome}</b>{a.pronto ? "" : " (ainda falta aprovar ou dar preço)"}</li>
+              ))}
+            </ul>
+            <div className="text-xs">Para vender, peça para quem cuida do estoque abrir o lote e clicar em <b>Lançar no estoque</b>.</div>
+          </div>
+        )}
         {resultados.length > 0 && (
           <Card className="divide-y">
             {resultados.map((p) => (

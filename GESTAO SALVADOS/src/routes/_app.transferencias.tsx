@@ -11,9 +11,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 
-// Agora é a aba TRANSFERENCIAS da tela Produtos (CADASTROS → Produtos). O endereço antigo leva para lá.
+// Transferências agora ficam dentro da aba ESTOQUE (enviar: marcar os produtos; receber: botão "Transferências").
+// O endereço antigo leva para lá.
 export const Route = createFileRoute("/_app/transferencias")({
-  component: () => <Navigate to="/produtos" search={{ aba: "transferencias" }} replace />,
+  component: () => <Navigate to="/produtos" search={{ aba: "estoque" }} replace />,
 });
 
 interface Transf {
@@ -36,7 +37,8 @@ interface ProdutoMin {
 
 const STATUS = { em_transito: "Em trânsito", recebida: "Recebida", cancelada: "Cancelada" } as const;
 
-export function PaginaTransferencias() {
+/** Lista de transferências (confirmar recebimento / cancelar). `somenteLista`: sem o formulário de envio (usado dentro do Estoque). */
+export function PaginaTransferencias({ somenteLista = false }: { somenteLista?: boolean } = {}) {
   const { filtroLoja, lojas } = useLoja();
   const nome = (id: string) => lojas.find((l) => l.id === id)?.nome ?? todasLojas.find((l) => l.id === id)?.nome ?? "outra loja";
   const [lista, setLista] = useState<Transf[] | null>(null);
@@ -101,10 +103,10 @@ export function PaginaTransferencias() {
   const destinos = todasLojas.filter((l) => l.id !== filtroLoja);
 
   return (
-    <div className="p-4 lg:p-6 space-y-4 max-w-5xl">
-      <h1 className="text-2xl font-bold">Transferências entre lojas</h1>
+    <div className={somenteLista ? "space-y-4" : "p-4 lg:p-6 space-y-4 max-w-5xl"}>
+      {!somenteLista && <h1 className="text-2xl font-bold">Transferências entre lojas</h1>}
 
-      {!filtroLoja ? (
+      {somenteLista ? null : !filtroLoja ? (
         <p className="text-sm text-muted-foreground">Escolha a loja de ORIGEM em "Loja atual" no menu para enviar produtos.</p>
       ) : destinos.length === 0 ? (
         <p className="text-sm text-muted-foreground">Cadastre outra loja em "Lojas" para poder transferir.</p>

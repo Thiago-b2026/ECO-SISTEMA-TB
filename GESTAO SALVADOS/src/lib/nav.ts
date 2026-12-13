@@ -48,7 +48,7 @@ export const PORTAL_URL = "https://portal-grupotb.vercel.app";
 
 export type GrupoMenu = "dashboard" | "frente" | "produtos" | "cadastros" | "financeiro" | "crm";
 
-export type AbaProdutos = "cadastro" | "mercadologico" | "lotes" | "etiquetas" | "transferencias";
+export type AbaProdutos = "cadastro" | "estoque" | "mercadologico" | "lotes" | "etiquetas";
 
 /**
  * Abas da tela PRODUTOS (CADASTROS → Produtos). Cada aba é uma tela das permissões (mesmo acesso de antes).
@@ -56,10 +56,10 @@ export type AbaProdutos = "cadastro" | "mercadologico" | "lotes" | "etiquetas" |
  */
 export const ABAS_PRODUTOS: { aba: AbaProdutos; nome: string; tela: string; modulo: Modulo; rotaAntiga: string }[] = [
   { aba: "cadastro", nome: "CADASTRO", tela: "pdv.produtos", modulo: "produtos", rotaAntiga: "/produtos" },
+  { aba: "estoque", nome: "ESTOQUE", tela: "pdv.estoque", modulo: "produtos", rotaAntiga: "/estoque" },
   { aba: "mercadologico", nome: "MERCADOLÓGICO", tela: "pdv.mercadologico", modulo: "produtos", rotaAntiga: "/mercadologico" },
   { aba: "lotes", nome: "LOTES", tela: "pdv.lotes", modulo: "lotes", rotaAntiga: "/lotes" },
   { aba: "etiquetas", nome: "ETIQUETAS", tela: "pdv.etiquetas", modulo: "produtos", rotaAntiga: "/etiquetas" },
-  { aba: "transferencias", nome: "TRANSFERÊNCIAS", tela: "pdv.transferencias", modulo: "produtos", rotaAntiga: "/transferencias" },
 ];
 
 /** Grupos do menu, na ordem do menu (nomes iguais aos de public.grupos / src/lib/telas.ts). */
@@ -107,6 +107,7 @@ export const NAV: NavItem[] = [
 
   // Rotas sem item no menu. Os endereços antigos abrem a aba certa (Produtos → abas; Login de acesso → Pessoas).
   { to: "/mercadologico", label: "Mercadológico", icon: Network, roles: ["admin", "gerente", "estoquista"], fase: 1, oculto: true, modulo: "produtos", tela: "pdv.mercadologico" },
+  { to: "/estoque", label: "Estoque", icon: Boxes, roles: ["admin", "gerente", "estoquista"], fase: 1, oculto: true, modulo: "produtos", tela: "pdv.estoque" },
   { to: "/lotes", label: "Lotes", icon: Boxes, roles: ["admin", "gerente", "estoquista"], fase: 1, oculto: true, modulo: "lotes", tela: "pdv.lotes" },
   { to: "/etiquetas", label: "Etiquetas", icon: Tag, roles: GESTOR, fase: 1, oculto: true, modulo: "produtos", tela: "pdv.etiquetas" },
   { to: "/transferencias", label: "Transferências", icon: ArrowRightLeft, roles: ["admin", "gerente", "estoquista"], fase: 1, oculto: true, modulo: "produtos", tela: "pdv.transferencias" },

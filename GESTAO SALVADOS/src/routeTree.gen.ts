@@ -22,6 +22,7 @@ import { Route as AppContaRouteImport } from './routes/_app.conta'
 import { Route as AppContasBancariasRouteImport } from './routes/_app.contas-bancarias'
 import { Route as AppCrmRouteImport } from './routes/_app.crm'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
+import { Route as AppEstoqueRouteImport } from './routes/_app.estoque'
 import { Route as AppEtiquetasRouteImport } from './routes/_app.etiquetas'
 import { Route as AppFinanceiroRouteImport } from './routes/_app.financeiro'
 import { Route as AppLojasRouteImport } from './routes/_app.lojas'
@@ -101,6 +102,11 @@ const AppCrmRoute = AppCrmRouteImport.update({
 const AppDashboardRoute = AppDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppEstoqueRoute = AppEstoqueRouteImport.update({
+  id: '/estoque',
+  path: '/estoque',
   getParentRoute: () => AppRoute,
 } as any)
 const AppEtiquetasRoute = AppEtiquetasRouteImport.update({
@@ -197,6 +203,7 @@ export interface FileRoutesByFullPath {
   '/contas-bancarias': typeof AppContasBancariasRoute
   '/crm': typeof AppCrmRoute
   '/dashboard': typeof AppDashboardRoute
+  '/estoque': typeof AppEstoqueRoute
   '/etiquetas': typeof AppEtiquetasRoute
   '/financeiro': typeof AppFinanceiroRoute
   '/lojas': typeof AppLojasRoute
@@ -227,6 +234,7 @@ export interface FileRoutesByTo {
   '/contas-bancarias': typeof AppContasBancariasRoute
   '/crm': typeof AppCrmRoute
   '/dashboard': typeof AppDashboardRoute
+  '/estoque': typeof AppEstoqueRoute
   '/etiquetas': typeof AppEtiquetasRoute
   '/financeiro': typeof AppFinanceiroRoute
   '/lojas': typeof AppLojasRoute
@@ -259,6 +267,7 @@ export interface FileRoutesById {
   '/_app/contas-bancarias': typeof AppContasBancariasRoute
   '/_app/crm': typeof AppCrmRoute
   '/_app/dashboard': typeof AppDashboardRoute
+  '/_app/estoque': typeof AppEstoqueRoute
   '/_app/etiquetas': typeof AppEtiquetasRoute
   '/_app/financeiro': typeof AppFinanceiroRoute
   '/_app/lojas': typeof AppLojasRoute
@@ -291,6 +300,7 @@ export interface FileRouteTypes {
     | '/contas-bancarias'
     | '/crm'
     | '/dashboard'
+    | '/estoque'
     | '/etiquetas'
     | '/financeiro'
     | '/lojas'
@@ -321,6 +331,7 @@ export interface FileRouteTypes {
     | '/contas-bancarias'
     | '/crm'
     | '/dashboard'
+    | '/estoque'
     | '/etiquetas'
     | '/financeiro'
     | '/lojas'
@@ -352,6 +363,7 @@ export interface FileRouteTypes {
     | '/_app/contas-bancarias'
     | '/_app/crm'
     | '/_app/dashboard'
+    | '/_app/estoque'
     | '/_app/etiquetas'
     | '/_app/financeiro'
     | '/_app/lojas'
@@ -471,6 +483,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/estoque': {
+      id: '/_app/estoque'
+      path: '/estoque'
+      fullPath: '/estoque'
+      preLoaderRoute: typeof AppEstoqueRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/etiquetas': {
@@ -595,6 +614,7 @@ interface AppRouteChildren {
   AppContasBancariasRoute: typeof AppContasBancariasRoute
   AppCrmRoute: typeof AppCrmRoute
   AppDashboardRoute: typeof AppDashboardRoute
+  AppEstoqueRoute: typeof AppEstoqueRoute
   AppEtiquetasRoute: typeof AppEtiquetasRoute
   AppFinanceiroRoute: typeof AppFinanceiroRoute
   AppLojasRoute: typeof AppLojasRoute
@@ -620,6 +640,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppContasBancariasRoute: AppContasBancariasRoute,
   AppCrmRoute: AppCrmRoute,
   AppDashboardRoute: AppDashboardRoute,
+  AppEstoqueRoute: AppEstoqueRoute,
   AppEtiquetasRoute: AppEtiquetasRoute,
   AppFinanceiroRoute: AppFinanceiroRoute,
   AppLojasRoute: AppLojasRoute,

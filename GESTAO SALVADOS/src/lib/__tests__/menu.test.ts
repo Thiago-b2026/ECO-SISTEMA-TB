@@ -76,6 +76,7 @@ describe("menu do PDV: DASHBOARD, PDV · FRENTE DE LOJA, CADASTRO DE PRODUTOS, C
       noMenu.add("pdv.relatorios"); // aba do Dashboard
       noMenu.add("pdv.login_acesso"); // aba da pessoa (só admin)
       noMenu.add("pdv.mercado_livre"); // nunca teve item no menu
+      noMenu.add("pdv.transferencias"); // dentro da aba ESTOQUE (transferir os produtos marcados e receber)
       for (const t of lib) if (t.startsWith("pdv.")) expect(noMenu.has(t), `${papel}: ${t}`).toBe(true);
       // e nenhuma aba aparece sem a tela liberada
       for (const a of abasLiberadas(ABAS_PRODUTOS, perm(lib))) expect(lib.has(a.tela), `${papel}: ${a.tela}`).toBe(true);

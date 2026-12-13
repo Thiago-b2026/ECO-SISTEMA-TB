@@ -310,6 +310,29 @@ function DetalheLote() {
         </div>
       </div>
 
+      {/* Estoque: item de lote só aparece no PDV depois de lançado */}
+      {(() => {
+        const fora = itens.filter((i) => !i.lancado_produto_id && (i.ocorrencia == null || i.ocorrencia === "avaria_parcial"));
+        if (fora.length === 0) return itens.length > 0 ? (
+          <div className="rounded-md border border-success/40 bg-success/10 p-2 text-sm">✅ Todos os itens deste lote estão no estoque e aparecem no PDV.</div>
+        ) : null;
+        const prontos = fora.filter((i) => i.status === "aprovado" && (i.preco_venda ?? 0) > 0).length;
+        const faltam = fora.length - prontos;
+        return (
+          <div className="flex flex-wrap items-center gap-3 rounded-md border-2 border-warning bg-warning/15 p-3">
+            <div className="flex-1 text-sm">
+              <div className="font-bold">⚠️ {fora.length} {fora.length === 1 ? "item ainda NÃO está" : "itens ainda NÃO estão"} no estoque — não aparecem no PDV.</div>
+              <div className="text-xs">
+                {prontos > 0 && <>{prontos} pronto(s) para lançar. </>}
+                {faltam > 0 && <>{faltam} precisam de aprovação ou preço de venda antes. </>}
+                Depois de lançar, o produto vai para Cadastro de produtos e já pode ser vendido.
+              </div>
+            </div>
+            {prontos > 0 && <Button onClick={lancarEstoque} disabled={rodando}><PackageCheck /> Lançar {prontos} no estoque</Button>}
+          </div>
+        );
+      })()}
+
       {/* KPIs */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="p-4">

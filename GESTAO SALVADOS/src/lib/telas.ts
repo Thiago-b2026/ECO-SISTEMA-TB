@@ -94,6 +94,7 @@ export const TELAS: Tela[] = [
   { codigo: "pdv.relatorios", nome: "Relatórios", sistema: "pdv", grupo: "dashboard", rota: "/relatorios", area: "relatorios", perfis: GESTOR },
   { codigo: "pdv.pdv", nome: "PDV", sistema: "pdv", grupo: "frente", rota: "/pdv", area: "vendas", perfis: VENDA },
   { codigo: "pdv.vendas", nome: "Vendas e notas", sistema: "pdv", grupo: "frente", rota: "/vendas", area: "vendas", perfis: VENDA },
+  { codigo: "pdv.estoque", nome: "Estoque", sistema: "pdv", grupo: "produtos", rota: "/estoque", area: "produtos", perfis: ESTOQUE },
   { codigo: "pdv.mercadologico", nome: "Mercadológico", sistema: "pdv", grupo: "produtos", rota: "/mercadologico", area: "produtos", perfis: ESTOQUE },
   { codigo: "pdv.lotes", nome: "Lotes", sistema: "pdv", grupo: "produtos", rota: "/lotes", area: "lotes", perfis: ESTOQUE },
   { codigo: "pdv.etiquetas", nome: "Etiquetas", sistema: "pdv", grupo: "produtos", rota: "/etiquetas", area: "produtos", perfis: GESTOR },

@@ -63,6 +63,12 @@ export interface LoteResumo extends Lote {
   qtd_similar: number;
   qtd_nao_encontrado: number;
   qtd_aprovado: number;
+  /** itens (linhas) que já viraram produto no estoque — vem da migration 0043 (pode faltar antes dela) */
+  itens_lancados?: number;
+  /** itens que ainda NÃO estão no estoque (não aparecem no PDV), fora os que não chegaram/avaria total */
+  itens_fora_estoque?: number;
+  /** desses, os prontos para lançar agora (aprovado e com preço) */
+  itens_prontos_lancar?: number;
 }
 
 export interface Candidato {
@@ -108,6 +114,8 @@ export interface Item {
   operador_id: string | null;
   origem_item_id: string | null;
   tipo_derivado: "desmembrado" | "avaria_parcial" | null;
+  /** produto do estoque criado (ou somado) ao lançar; null = ainda não está no estoque */
+  lancado_produto_id?: string | null;
   /** etiquetas já impressas deste item ("x/y impressos") */
   etiquetas_impressas?: number;
   created_at: string;

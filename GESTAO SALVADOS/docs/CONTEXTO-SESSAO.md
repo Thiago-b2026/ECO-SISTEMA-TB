@@ -564,3 +564,14 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - **Trocar a loja atualiza a tela na hora (12/12):** várias telas buscavam os dados só ao abrir e não olhavam a loja (precisava F5).
   Agora o `_app.tsx` remonta a tela aberta com `key={lojaAtual}` no GuardTela, e a `/frente` remonta o PDV com `key={filtroLoja}`
   (o carrinho recomeça: não dá para vender produto de uma loja na outra).
+- **Estoque mais claro (13/12, migrations 0043 e 0044 APLICADAS):** item de lote só aparece no PDV depois de "Lançar no estoque"
+  (lançar de novo ignora os já lançados e soma no produto que já existe — não duplica).
+  - 0043: `lotes_resumo` ganhou `itens_lancados`, `itens_fora_estoque`, `itens_prontos_lancar` (coluna "No estoque" na lista de
+    lotes); `produtos_em_lote_nao_lancado(_loja_id, _termo)` (security definer) → PDV avisa "está no LOTE X, ainda não lançado".
+    Dentro do lote: faixa amarela "X itens ainda NÃO estão no estoque" + botão "Lançar X no estoque" (verde quando tudo lançado).
+  - 0044: tela nova `pdv.estoque` (grupo produtos, ordem 55, mesmos usuários/valores de Transferências). Aba ESTOQUE em Produtos
+    (`src/components/estoque-aba.tsx`): totais, busca, filtro por lote, paginação (25/50/100/200), um botão por produto que abre
+    `EstoqueProdutoDialog` (Resumo/histórico, Entrada/devolução, Balanço = contagem, Perda, Transferir), marcar vários e
+    "Transferir marcados" (uma transferência com todos os itens), botão "Transferências" (receber/cancelar; aviso "X a receber").
+  - A aba TRANSFERÊNCIAS saiu (a tela `pdv.transferencias` continua como permissão de transferir dentro do Estoque; /transferencias
+    leva para o Estoque). Em Cadastro saíram os ícones histórico/movimentar; clicar no número do estoque abre a mesma janela.
