@@ -575,3 +575,13 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
     "Transferir marcados" (uma transferência com todos os itens), botão "Transferências" (receber/cancelar; aviso "X a receber").
   - A aba TRANSFERÊNCIAS saiu (a tela `pdv.transferencias` continua como permissão de transferir dentro do Estoque; /transferencias
     leva para o Estoque). Em Cadastro saíram os ícones histórico/movimentar; clicar no número do estoque abre a mesma janela.
+- **Autorização de desconto acima do limite (13/12, migration 0045 APLICADA):** tabela `autorizacoes_desconto`; ação nova
+  `vendas.autorizar_desconto` (restrita: desligada até o admin marcar; admin sempre pode). Funções: `pedir_autorizacao_desconto`,
+  `responder_autorizacao_desconto(_id, _aprovar, _modo)` (só até o PRÓPRIO limite; ninguém aprova o próprio pedido),
+  `cancelar_autorizacao_desconto`, `autorizacoes_desconto_painel()`. `trava_limite_desconto` aceita a venda com autorização
+  aprovada (mesmo vendedor e loja, % ≥ o da venda, 15 min) e marca como usada (uma venda só).
+  - PDV (`src/components/autorizacao-desconto.tsx`): janela com as duas opções — senha de quem autoriza no caixa (cliente de uso
+    único `clienteTemporario()`, signOut scope local) ou pedido à distância (PDV confere a cada 4 s). `AvisoAutorizacoes` (canto
+    da tela + bipe, a cada 10 s) no `_app.tsx` e na `frente.tsx` para quem pode autorizar. Só aparece com o sistema aberto
+    (notificação no celular com o sistema fechado = etapa futura, se pedirem).
+- **Lote:** botão "Ver só os X que faltam" na faixa amarela e o motivo em cada item ("falta aprovar / dar preço / clicar em Lançar").

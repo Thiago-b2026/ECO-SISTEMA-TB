@@ -1,4 +1,5 @@
 import { Link, Outlet, createFileRoute, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
+import { AvisoAutorizacoes } from "@/components/autorizacao-desconto";
 import { useState } from "react";
 import { Building2, ChevronDown, LogOut, Menu } from "lucide-react";
 import logoSalvados from "@/assets/logo-salvados.jpg";
@@ -176,6 +177,7 @@ function AppShell() {
         <main className="flex-1">
           <GuardTela key={lojaAtual || "sem-loja"}><Outlet /></GuardTela>
         </main>
+        <AvisoAutorizacoes />
       </div>
     </div>
   );

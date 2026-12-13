@@ -63,6 +63,8 @@ function DetalheLote() {
   const [busca, setBusca] = useState("");
   const [fPallet, setFPallet] = useState("");
   const [fStatus, setFStatus] = useState<ItemStatus | "">("");
+  /** mostra só os itens que ainda NÃO estão no estoque (com o motivo em cada um) */
+  const [soFora, setSoFora] = useState(false);
   const [aberto, setAberto] = useState<string | null>(null);
   const [mostrarConfig, setMostrarConfig] = useState(false);
   const [desmembrar, setDesmembrar] = useState<Item | null>(null);
@@ -115,9 +117,10 @@ function DetalheLote() {
       (i) =>
         (!fPallet || i.pallet_id === fPallet) &&
         (!fStatus || i.status === fStatus) &&
+        (!soFora || (!i.lancado_produto_id && (i.ocorrencia == null || i.ocorrencia === "avaria_parcial"))) &&
         (!t || i.titulo.toLowerCase().includes(t) || i.sku.toLowerCase().includes(t) || (i.codigo_barras ?? "").includes(t) || (i.termo ?? "").toLowerCase().includes(t)),
     );
-  }, [itens, busca, fPallet, fStatus]);
+  }, [itens, busca, fPallet, fStatus, soFora]);
 
   // menu ⋮ → "Transferir produtos": abre a transferência assim que o lote carregar
   useEffect(() => {
@@ -328,6 +331,9 @@ function DetalheLote() {
                 Depois de lançar, o produto vai para Cadastro de produtos e já pode ser vendido.
               </div>
             </div>
+            <Button variant={soFora ? "default" : "outline"} onClick={() => { setSoFora((v) => !v); setFStatus(""); setBusca(""); setFPallet(""); }}>
+              {soFora ? "Mostrar todos os itens" : `Ver só os ${fora.length} que faltam`}
+            </Button>
             {prontos > 0 && <Button onClick={lancarEstoque} disabled={rodando}><PackageCheck /> Lançar {prontos} no estoque</Button>}
           </div>
         );
@@ -557,6 +563,15 @@ const BOTAO = "h-8 gap-1 px-1.5 text-xs xl:h-7";
 /** Nome da coluna, só no modo cartão (tela menor, sem cabeçalho). */
 const Rotulo = ({ children }: { children: ReactNode }) => <div className="text-[11px] text-muted-foreground xl:hidden">{children}</div>;
 
+/** Por que o item ainda não foi para o estoque (null = já está, ou não chegou/avaria total). */
+function motivoFora(i: Item): string | null {
+  if (i.lancado_produto_id || !(i.ocorrencia == null || i.ocorrencia === "avaria_parcial")) return null;
+  const falta: string[] = [];
+  if (i.status !== "aprovado") falta.push("aprovar");
+  if (!((i.preco_venda ?? 0) > 0)) falta.push("dar preço de venda");
+  return falta.length ? `falta ${falta.join(" e ")}` : "pronto, falta clicar em Lançar no estoque";
+}
+
 function LinhaItem({ item: i, lote, pallets, verCusto, aberto, onAbrir, onAtualizar, onExcluir, onEscolher, onDesmembrar, onAvaria, onCompartilhar, onImprimir, onEditar }: LinhaProps) {
   const [venda, setVenda] = useState(i.preco_venda != null ? String(i.preco_venda) : "");
   useEffect(() => setVenda(i.preco_venda != null ? String(i.preco_venda) : ""), [i.preco_venda]);
@@ -650,6 +665,7 @@ function LinhaItem({ item: i, lote, pallets, verCusto, aberto, onAbrir, onAtuali
             <span className={cn("w-fit rounded px-1.5 py-0.5 text-xs font-medium", COR_STATUS[i.status])}>
               {STATUS_ITEM_LABEL[i.status]}{i.similaridade != null && i.status !== "aprovado" ? ` ${i.similaridade}%` : ""}
             </span>
+            {motivoFora(i) && <span className="w-fit rounded bg-warning/25 px-1.5 py-0.5 text-[11px] font-semibold">⚠️ Fora do estoque: {motivoFora(i)}</span>}
             <select value={i.ocorrencia ?? ""} onChange={(e) => onAtualizar({ ocorrencia: (e.target.value || null) as Ocorrencia | null })} className="h-7 w-fit max-w-full rounded border bg-background px-1 text-xs xl:w-full">
               <option value="">Sem ocorrência</option>
               {Object.entries(OCORRENCIA_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}

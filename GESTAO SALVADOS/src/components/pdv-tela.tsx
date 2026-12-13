@@ -16,6 +16,7 @@ import { CaixaBarra } from "@/components/caixa-barra";
 import { imprimirComprovanteDaVenda } from "@/lib/comprovante";
 import { Printer } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { lerAutorizacao, PedirAutorizacaoDialog, type PedidoAut } from "@/components/autorizacao-desconto";
 
 
 interface ProdutoPdv {
@@ -95,7 +96,24 @@ export function PdvTela() {
   const bruto = useMemo(() => carrinho.reduce((s, i) => s + i.preco * i.quantidade, 0), [carrinho]);
   const descTotal = arred(carrinho.reduce((s, i) => s + i.desconto, 0) + desc);
   const pctDesc = bruto > 0 ? Math.round((descTotal / bruto) * 10000) / 100 : 0;
-  const passouLimite = descTotal > 0 && pctDesc > limite;
+  // desconto acima do limite só passa com autorização (pedida no PDV; o banco confere e marca como usada)
+  const [aut, setAut] = useState<PedidoAut | null>(null);
+  const [verAut, setVerAut] = useState(false);
+  const acimaLimite = descTotal > 0 && pctDesc > limite;
+  const autorizado = acimaLimite && aut?.status === "aprovada" && pctDesc <= aut.pct + 0.001;
+  const passouLimite = acimaLimite && !autorizado;
+  // pedido à distância: confere a cada 4 segundos até responderem
+  useEffect(() => {
+    if (aut?.status !== "pendente") return;
+    const t = window.setInterval(async () => {
+      const r = await lerAutorizacao(aut.id);
+      if (!r) return;
+      if (r.status === "aprovada") { setAut({ ...aut, status: "aprovada", pct: r.pct ?? aut.pct }); setVerAut(false); toast.success(`Desconto de ${String(r.pct ?? aut.pct).replace(".", ",")}% autorizado. Pode finalizar a venda.`); }
+      else if (r.status === "negada") { setAut(null); toast.error("O pedido de desconto foi NEGADO."); }
+      else if (r.status !== "pendente" || r.vencida) { setAut(null); if (r.vencida) toast.error("O pedido de desconto venceu (15 minutos). Peça de novo."); }
+    }, 4000);
+    return () => window.clearInterval(t);
+  }, [aut?.id, aut?.status]);
   const total = arred(subtotal - desc);
   const pago = arred(pagamentos.reduce((s, p) => s + p.valor, 0));
   const falta = arred(Math.max(total - pago, 0));
@@ -163,7 +181,11 @@ export function PdvTela() {
   async function finalizar() {
     if (!filtroLoja || carrinho.length === 0) return;
     if (falta > 0) return toast.error(`Falta receber ${fmtBRL(falta)}.`);
-    if (passouLimite) return toast.error(limite === 0 ? "Você não tem permissão para dar desconto. Peça a um gerente." : `Desconto de ${String(pctDesc).replace(".", ",")}% passa do seu limite de ${String(limite).replace(".", ",")}%. Peça a um gerente.`);
+    if (passouLimite) {
+      if (limite === 0) return toast.error("Você não tem permissão para dar desconto. Peça a um gerente.");
+      setVerAut(true);
+      return toast.error(`Desconto de ${String(pctDesc).replace(".", ",")}% passa do seu limite de ${String(limite).replace(".", ",")}%. Peça autorização.`);
+    }
     setFinalizando(true);
     const { data, error } = await supabase.rpc("finalizar_venda", {
       _loja_id: filtroLoja,
@@ -176,6 +198,7 @@ export function PdvTela() {
     if (error) return toast.error(error.message);
     if (cupomAuto) imprimirComprovanteDaVenda(data.id, lojaNome).then((e) => e && toast.error(e));
     setUltima({ id: data.id, numero: data.numero, total: Number(data.total), troco: Number(data.troco) });
+    setAut(null);
     setCarrinho([]);
     setPagamentos([]);
     setDescontoVenda("");
@@ -273,6 +296,16 @@ export function PdvTela() {
           <div className={cn("text-xs", passouLimite ? "font-semibold text-destructive" : "text-muted-foreground")}>
             Desconto {String(pctDesc).replace(".", ",")}% · seu limite: {String(limite).replace(".", ",")}%{passouLimite ? " (passou)" : ""}
           </div>
+        )}
+        {autorizado && <div className="rounded bg-success/15 px-2 py-1 text-xs font-semibold text-success">✅ Desconto autorizado até {String(aut!.pct).replace(".", ",")}%</div>}
+        {passouLimite && limite > 0 && (
+          <Button size="sm" variant={aut?.status === "pendente" ? "outline" : "default"} className="w-full" onClick={() => setVerAut(true)}>
+            {aut?.status === "pendente" ? <><Loader2 className="animate-spin" /> Aguardando autorização…</> : "Pedir autorização do desconto"}
+          </Button>
+        )}
+        {verAut && filtroLoja && (
+          <PedirAutorizacaoDialog lojaId={filtroLoja} bruto={arred(bruto)} desconto={descTotal} pct={pctDesc} limite={limite}
+            pedido={aut} onPedido={setAut} onClose={() => setVerAut(false)} />
         )}
         <div className="flex items-center justify-between gap-2 text-sm"><span>Desconto (R$)</span><Input value={descontoVenda} onChange={(e) => setDescontoVenda(e.target.value)} className="h-8 w-28 text-right" placeholder={podeDesconto ? "0,00" : "sem permissão"} disabled={!podeDesconto} title={podeDesconto ? "" : "Você não tem permissão para dar desconto"} /></div>
         <div className="flex justify-between border-t pt-2 text-2xl font-bold"><span>Total</span><span>{fmtBRL(total)}</span></div>
