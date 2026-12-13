@@ -596,3 +596,8 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   do ML (produto de lote) ou do preço cadastrado (avulso). Cópia do custo anterior em `backup.custo_produtos_20261213`
   (schema `backup`, sem acesso pela API). Daqui para frente vale a margem real negociada: o cadastro avulso tem
   um campo "Custo" com seletor R$ | % (`src/components/campo-custo.tsx`, lembra a escolha; também no Editar produto). SKU (código interno) já é automático: A… avulso, P… lote.
+- **Editar venda (13/12, migration 0048 APLICADA):** ação nova `vendas.editar` (restrita). `editar_venda(_venda_id, _data_venda,
+  _pagamentos, _motivo)` muda só data/hora e pagamento (mesmas regras de troco da finalizar_venda), limpa data_suspeita,
+  refaz esperado/diferença do caixa se ele já estava fechado e o dinheiro mudou; histórico em `vendas_edicoes`.
+  Tela: lápis em Vendas e notas → `src/components/editar-venda-dialog.tsx`; histórico aparece ao abrir a venda.
+  Regra combinada: toda função nova com controle ganha flag em Permissões + teste com e sem a permissão.

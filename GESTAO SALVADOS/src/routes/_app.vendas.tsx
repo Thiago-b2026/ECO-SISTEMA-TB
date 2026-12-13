@@ -20,6 +20,8 @@ import { usePermissoes } from "@/lib/permissoes";
 
 import { History, Printer } from "lucide-react";
 import { VendaRetroativaDialog } from "@/components/venda-retroativa-dialog";
+import { EditarVendaDialog } from "@/components/editar-venda-dialog";
+import { Pencil } from "lucide-react";
 
 export const Route = createFileRoute("/_app/vendas")({ component: PaginaVendas });
 
@@ -39,8 +41,9 @@ interface Venda {
   retroativa?: boolean;
   motivo_retroativa?: string | null;
   created_at?: string;
-  venda_pagamentos: { forma: string; valor: number; troco: number }[];
+  venda_pagamentos: { forma: string; valor: number; troco: number; meio_id?: string | null }[];
 }
+interface Edicao { id: string; created_at: string; motivo: string; antes: { data_venda: string; pagamentos: { forma: string; valor: number }[] }; depois: { data_venda: string; pagamentos: { forma: string; valor: number }[] } }
 interface ItemVenda {
   id: string;
   descricao: string;
@@ -65,6 +68,9 @@ function PaginaVendas() {
   const [itens, setItens] = useState<Record<string, ItemVenda[]>>({});
   const [retroativa, setRetroativa] = useState(false);
   const podeRetroativa = role === "admin" || podeAcao("vendas.retroativa");
+  const podeEditar = role === "admin" || podeAcao("vendas.editar");
+  const [editando, setEditando] = useState<Venda | null>(null);
+  const [edicoes, setEdicoes] = useState<Record<string, Edicao[]>>({});
 
   async function carregar() {
     setVendas(null);
@@ -72,7 +78,7 @@ function PaginaVendas() {
       const ini = localDateRangeToIso(de).start;
       const fim = localDateRangeToIso(ate).end;
       const vs = await fetchAllRows<Venda>(() => {
-        let q = supabase.from("vendas").select("*, venda_pagamentos(forma, valor, troco)").gte("data_venda", ini).lte("data_venda", fim).order("data_venda", { ascending: false });
+        let q = supabase.from("vendas").select("*, venda_pagamentos(forma, valor, troco, meio_id)").gte("data_venda", ini).lte("data_venda", fim).order("data_venda", { ascending: false });
         if (filtroLoja) q = q.eq("loja_id", filtroLoja);
         if (soSuspeitas) q = q.eq("data_suspeita", true);
         return q;
@@ -94,6 +100,8 @@ function PaginaVendas() {
       const { data } = await supabase.from("venda_itens").select("id, descricao, quantidade, preco_unit, desconto, total").eq("venda_id", v.id);
       setItens((x) => ({ ...x, [v.id]: (data ?? []) as ItemVenda[] }));
     }
+    const { data: ed } = await supabase.from("vendas_edicoes").select("id, created_at, motivo, antes, depois").eq("venda_id", v.id).order("created_at");
+    setEdicoes((x) => ({ ...x, [v.id]: (ed ?? []) as Edicao[] }));
   }
 
   async function cancelar(v: Venda) {
@@ -169,6 +177,7 @@ function PaginaVendas() {
                       <td className="py-2 whitespace-nowrap">
                         <Button size="icon" variant="ghost" title="Comprovante" onClick={async () => { const e = await imprimirComprovanteDaVenda(v.id, nomeLoja(v.loja_id)); if (e) toast.error(e); }}><Printer /></Button>
                         <Button size="icon" variant="ghost" onClick={() => abrir(v)}>{aberta === v.id ? <ChevronUp /> : <ChevronDown />}</Button>
+                        {podeEditar && v.status === "finalizada" && <Button size="icon" variant="ghost" title="Editar data/hora e forma de pagamento" onClick={() => setEditando(v)}><Pencil /></Button>}
                         {gestor && podeAcao("vendas.cancelar") && v.status === "finalizada" && v.origem === "pdv" && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => cancelar(v)}>Cancelar</Button>}
                       </td>
                     </tr>
@@ -182,6 +191,15 @@ function PaginaVendas() {
                             </div>
                           ))}
                           {v.retroativa && <div className="mt-2 text-xs text-muted-foreground">Venda retroativa lançada em {v.created_at ? fmtDate(v.created_at) : "—"} · motivo: {v.motivo_retroativa ?? "—"} · não entrou no caixa.</div>}
+                          {(edicoes[v.id] ?? []).map((e) => (
+                            <div key={e.id} className="mt-2 rounded border border-warning/50 bg-warning/10 p-2 text-xs">
+                              ✏️ Alterada em {fmtDate(e.created_at)} · motivo: {e.motivo}
+                              <div className="text-muted-foreground">
+                                Antes: {fmtDate(e.antes.data_venda)} · {e.antes.pagamentos.map((p) => `${FORMA_LABEL[p.forma] ?? p.forma} ${fmtBRL(Number(p.valor))}`).join(" + ")}
+                                {" → "}Depois: {fmtDate(e.depois.data_venda)} · {e.depois.pagamentos.map((p) => `${FORMA_LABEL[p.forma] ?? p.forma} ${fmtBRL(Number(p.valor))}`).join(" + ")}
+                              </div>
+                            </div>
+                          ))}
                           {v.motivo_cancelamento && <div className="mt-2 text-destructive">Motivo do cancelamento: {v.motivo_cancelamento}</div>}
                           {v.data_suspeita && <div className="mt-2 text-xs text-muted-foreground">Data suspeita: {v.motivo_data_suspeita === "antes_do_sistema" ? "anterior ao início do sistema" : "posterior ao dia em que foi lançada"}</div>}
                         </td>
@@ -196,6 +214,7 @@ function PaginaVendas() {
       </Card>
       </>}
       {retroativa && <VendaRetroativaDialog onClose={() => setRetroativa(false)} onFeito={carregar} />}
+      {editando && <EditarVendaDialog venda={editando} onClose={() => setEditando(null)} onFeito={() => { setEdicoes((x) => { const n = { ...x }; delete n[editando.id]; return n; }); setAberta(null); carregar(); }} />}
     </div>
   );
 }

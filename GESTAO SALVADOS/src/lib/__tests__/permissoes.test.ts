@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ACOES_ESPECIAIS, MODELOS, MODULOS } from "@/lib/permissoes";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { ACOES_ESPECIAIS, ACOES_RESTRITAS, MODELOS, MODULOS } from "@/lib/permissoes";
 
 describe("modelos de permissão", () => {
   it("cobrem todas as áreas e ações, sem inserir/editar/excluir sem ver", () => {
@@ -15,5 +17,23 @@ describe("modelos de permissão", () => {
     expect(v.modulos.produtos.ver).toBe(true);
     expect(v.acoes["vendas.cancelar"]).toBe(false);
     expect(v.acoes["vendas.desconto"]).toBe(false);
+  });
+});
+
+describe("ações especiais novas (13/12): aparecem no editor e começam desligadas", () => {
+  const novas = ["vendas.autorizar_desconto", "vendas.editar"] as const;
+  it("estão no editor de permissões e são restritas (só liga quando o admin marcar)", () => {
+    for (const c of novas) {
+      expect(ACOES_ESPECIAIS.some((a) => a.id === c), c).toBe(true);
+      expect(ACOES_RESTRITAS, c).toContain(c);
+      for (const md of MODELOS.filter((m) => m.id !== "admin")) expect(md.acoes[c], `${md.id}: ${c}`).toBe(false);
+    }
+  });
+  it("o banco aceita gravar a permissão (constraint) e confere de novo na função", () => {
+    const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261213000048_editar_venda.sql"), "utf8");
+    for (const c of novas) expect(sql, c).toContain(`'${c}'`);
+    expect(sql).toContain("a.chave = 'vendas.editar' and a.permitido");
+    const sql45 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261213000045_autorizacao_desconto.sql"), "utf8");
+    expect(sql45).toContain("a.chave = 'vendas.autorizar_desconto' and a.permitido");
   });
 });
