@@ -613,3 +613,6 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   classificados por rajada <5 s = planilha). `criar_produto` ganhou `_forma` (default 'avulso'; planilha manda 'planilha').
   Ação nova restrita `produtos.produtividade` (sem ela vê só a própria). Tela: `src/components/produtividade-cadastro.tsx`,
   botão "Produtividade" em Produtos → Cadastro e em Lotes.
+- **Correção 14/12 (migration 0051 APLICADA):** a 0050 tinha recriado `criar_produto` com `pode_estoque()` (versão de 21/11) e tirou o
+  cadastro de quem só tem a flag "Cadastro de produto" (Nagila/Viviane). 0051 volta `pode_cadastrar_produto()`.
+  LIÇÃO: antes de recriar função, pegar a versão do BANCO (`pg_get_functiondef`), não a da migration mais antiga.
