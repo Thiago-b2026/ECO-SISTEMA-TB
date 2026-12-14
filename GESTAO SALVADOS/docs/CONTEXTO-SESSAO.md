@@ -608,3 +608,8 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - **14/12:** venda retroativa ganhou o pedido de autorização de desconto (igual ao PDV); PDV abre o pedido sozinho se
   o banco barrar o desconto; `src/components/aviso-versao.tsx` (no __root) mostra "Saiu uma versão nova · Atualizar agora"
   comparando o /assets/index-*.js da aba com o do /index.html publicado (só em produção, a cada 3 min e ao voltar à janela).
+- **Produtividade do cadastro (14/12, migration 0050 APLICADA):** `produtividade_cadastro(_de,_ate,_loja_id)` junta lote_itens
+  (operador, origem busca/planilha/manual) + produtos sem lote (created_by, `produtos.cadastro_origem` avulso/planilha — antigos
+  classificados por rajada <5 s = planilha). `criar_produto` ganhou `_forma` (default 'avulso'; planilha manda 'planilha').
+  Ação nova restrita `produtos.produtividade` (sem ela vê só a própria). Tela: `src/components/produtividade-cadastro.tsx`,
+  botão "Produtividade" em Produtos → Cadastro e em Lotes.

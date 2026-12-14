@@ -11,6 +11,8 @@ import { AjustarCustosDialog, EditarLoteDialog, exportarLote } from "@/component
 import { usePermissoes } from "@/lib/permissoes";
 import { fmtBRL, fmtDateOnly } from "@/lib/format";
 import { Card } from "@/components/ui/card";
+import { ProdutividadeCadastroDialog } from "@/components/produtividade-cadastro";
+import { BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { NovoLoteDialog } from "@/components/lotes/novo-lote-dialog";
@@ -32,6 +34,7 @@ export function PaginaLotes() {
   const gestor = role === "admin" || role === "gerente";
   const { filtroLoja, lojas } = useLoja();
   const [lotes, setLotes] = useState<LoteResumo[] | null>(null);
+  const [produtividade, setProdutividade] = useState(false);
   const [novo, setNovo] = useState(false);
   const [config, setConfig] = useState(false);
   const [filtro, setFiltro] = useState<Filtro>("todos");
@@ -99,6 +102,9 @@ export function PaginaLotes() {
               <Settings2 /> Arredondamento
             </Button>
           )}
+          <Button variant="outline" onClick={() => setProdutividade(true)} title="Quantos produtos cada usuário cadastrou por dia (lote, avulso e planilha)">
+            <BarChart3 /> Produtividade
+          </Button>
           <Button onClick={() => setNovo(true)}>
             <Plus /> Novo lote
           </Button>
@@ -221,6 +227,7 @@ export function PaginaLotes() {
 
       </>}
 
+      {produtividade && <ProdutividadeCadastroDialog onClose={() => setProdutividade(false)} />}
       <NovoLoteDialog open={novo} onOpenChange={setNovo} />
       {gestor && <ConfigPrecoDialog open={config} onOpenChange={setConfig} />}
       {editarLote && <EditarLoteDialog lote={editarLote} onClose={() => setEditarLote(null)} onFeito={carregar} />}

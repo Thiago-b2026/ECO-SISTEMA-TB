@@ -98,7 +98,7 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
       if (it.situacao === "novo") {
         const { error } = await supabase.rpc("criar_produto", {
           _loja_id: lojaId, _titulo: it.titulo, _preco: it.preco, _quantidade: it.quantidade,
-          _codigo_barras: it.codigo_barras, _categoria: it.categoria, _custo: it.custo, _grade: it.grade,
+          _codigo_barras: it.codigo_barras, _categoria: it.categoria, _custo: it.custo, _grade: it.grade, _forma: "planilha",
         });
         if (error) erros.push({ linha: it.linha, titulo: it.titulo, motivo: error.message });
         else criados++;

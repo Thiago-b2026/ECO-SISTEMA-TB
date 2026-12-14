@@ -19,6 +19,8 @@ import { FiscalDialog } from "@/components/fiscal-dialog";
 import { BotaoCamera } from "@/components/leitor-camera";
 import { Exportar } from "@/components/exportar";
 import { ImportarProdutosDialog } from "@/components/importar-produtos-dialog";
+import { ProdutividadeCadastroDialog } from "@/components/produtividade-cadastro";
+import { BarChart3 } from "lucide-react";
 import { CampoCusto } from "@/components/campo-custo";
 import { EstoqueProdutoDialog } from "@/components/estoque-produto-dialog";
 import { PaginaEstoque } from "@/components/estoque-aba";
@@ -119,6 +121,7 @@ function CadastroProdutos() {
   const [estoque, setEstoque] = useState<Produto | null>(null);
   const [novo, setNovo] = useState(false);
   const [importar, setImportar] = useState(false);
+  const [produtividade, setProdutividade] = useState(false);
   const [fiscal, setFiscal] = useState<Produto | null>(null);
   const [editando, setEditando] = useState<Produto | null>(null);
   const gestor = role === "admin" || role === "gerente";
@@ -196,6 +199,7 @@ function CadastroProdutos() {
           <Exportar titulo="Cadastro de produtos" subtitulo={filtroLoja ? nomeLoja(filtroLoja) : "Todas as lojas"}
             colunas={[{ titulo: "SKU" }, { titulo: "Cód. barras" }, { titulo: "Produto" }, { titulo: "Loja" }, { titulo: "Grade" }, { titulo: "Estoque", numero: true }, { titulo: "Preço (R$)", numero: true }, { titulo: "Custo (R$)", numero: true }, { titulo: "NCM" }]}
             linhas={() => visiveis.map((p) => [p.sku, p.codigo_barras ?? "", p.titulo, nomeLoja(p.loja_id), p.grade, Number(p.estoque_atual), Number(p.preco_venda), verCusto && p.custo_unit != null ? Number(p.custo_unit) : null, p.ncm ?? ""])} />
+          <Button variant="outline" onClick={() => setProdutividade(true)} title="Quantos produtos cada usuário cadastrou por dia"><BarChart3 /> Produtividade</Button>
           <Button variant="outline" disabled={selecionados.size === 0} onClick={() => setEtiquetas(true)}><Printer /> Etiquetas ({selecionados.size})</Button>
           {podeCadastrar && <Button variant="outline" onClick={() => baixarModeloProdutos().catch((e) => toast.error((e as Error).message))} title="Planilha com as colunas do cadastro de produtos"><Download /> Planilha modelo</Button>}
           {podeCadastrar && <Button variant="outline" onClick={() => setImportar(true)} disabled={!filtroLoja && lojas.length > 1} title={!filtroLoja && lojas.length > 1 ? "Escolha a loja em Loja atual" : "Cadastrar vários produtos de uma planilha"}><Upload /> Importar planilha</Button>}
@@ -316,6 +320,7 @@ function CadastroProdutos() {
         <EstoqueProdutoDialog produto={estoque} podeAjustar={ajustar} podeEntrada={ajustar || podeCadastrar} podeTransferir={podeEstoque && podeTela("pdv.transferencias")}
           verCusto={verCusto} onClose={() => setEstoque(null)} onFeito={carregar} />
       )}
+      {produtividade && <ProdutividadeCadastroDialog onClose={() => setProdutividade(false)} />}
       {importar && (filtroLoja ?? lojas[0]?.id) && (
         <ImportarProdutosDialog lojaId={(filtroLoja ?? lojas[0]?.id)!} lojaNome={nomeLoja(filtroLoja ?? lojas[0]?.id)} onClose={() => setImportar(false)} onFeito={carregar} />
       )}

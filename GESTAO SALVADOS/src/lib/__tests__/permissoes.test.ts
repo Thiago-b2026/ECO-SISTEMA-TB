@@ -41,3 +41,23 @@ describe("ações especiais novas (13/12): aparecem no editor e começam desliga
     expect(sql49).toContain("Ninguém autoriza o próprio pedido");
   });
 });
+
+describe("produtividade do cadastro", () => {
+  it("flag nova no editor, restrita, e o banco confere", async () => {
+    expect(ACOES_ESPECIAIS.some((a) => a.id === "produtos.produtividade")).toBe(true);
+    expect(ACOES_RESTRITAS).toContain("produtos.produtividade");
+    const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261214000050_produtividade_cadastro.sql"), "utf8");
+    expect(sql).toContain("'produtos.produtividade'");
+    expect(sql).toContain("public.pode_ver_produtividade(auth.uid()) or b.uid = auth.uid()");
+  });
+  it("soma por usuário e por forma", async () => {
+    const { resumoPorUsuario } = await import("@/components/produtividade-cadastro");
+    const r = resumoPorUsuario([
+      { dia: "2026-12-14", user_id: "a", usuario: "ANA", forma: "Produto avulso", produtos: 3, unidades: 10 },
+      { dia: "2026-12-13", user_id: "a", usuario: "ANA", forma: "Lote · busca ML", produtos: 5, unidades: 7 },
+      { dia: "2026-12-14", user_id: "b", usuario: "BIA", forma: "Produto avulso", produtos: 1, unidades: 1 },
+    ]);
+    expect(r[0]).toMatchObject({ usuario: "ANA", produtos: 8, unidades: 17, porForma: { "Produto avulso": 3, "Lote · busca ML": 5 } });
+    expect(r[1].usuario).toBe("BIA");
+  });
+});
