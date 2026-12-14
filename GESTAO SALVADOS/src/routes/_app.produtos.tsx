@@ -20,6 +20,8 @@ import { BotaoCamera } from "@/components/leitor-camera";
 import { Exportar } from "@/components/exportar";
 import { ImportarProdutosDialog } from "@/components/importar-produtos-dialog";
 import { ProdutividadeCadastroDialog } from "@/components/produtividade-cadastro";
+import { BuscaMLAvulso } from "@/components/busca-ml-avulso";
+import type { Candidato } from "@/lib/lotes";
 import { BarChart3 } from "lucide-react";
 import { CampoCusto } from "@/components/campo-custo";
 import { EstoqueProdutoDialog } from "@/components/estoque-produto-dialog";
@@ -336,6 +338,15 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
   const [ean, setEan] = useState("");
   const [custo, setCusto] = useState("");
   const [grade, setGrade] = useState("A");
+  /** Anúncio do Mercado Livre escolhido na busca (preenche nome, preço e código; grava foto, marca e link). */
+  const [ml, setMl] = useState<Candidato | null>(null);
+  function usarML(c: Candidato | null) {
+    setMl(c);
+    if (!c) return;
+    setTitulo(c.titulo);
+    if (c.preco != null) setPreco(String(c.preco).replace(".", ","));
+    if (c.gtin && !ean) setEan(c.gtin.replace(/\D/g, ""));
+  }
   /** Nome parecido com outro produto: só cadastra se a pessoa confirmar que é outro produto. */
   const [confirmoOutro, setConfirmoOutro] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -373,6 +384,8 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
     const { error } = await supabase.rpc("criar_produto", {
       _loja_id: lojaId, _titulo: titulo, _preco: lerNumero(preco), _quantidade: lerNumero(qtd) ?? 0,
       _codigo_barras: ean || null, _categoria: null, _custo: custo ? lerNumero(custo) : null, _grade: grade,
+      _forma: "avulso", _marca: ml?.marca ?? null, _foto_url: ml?.foto ?? null, _ml_link: ml?.link ?? null,
+      _preco_de: ml?.preco_original != null && ml.preco_original > (ml.preco ?? 0) ? ml.preco_original : null,
     });
     setSalvando(false);
     if (error) return toast.error(error.message);
@@ -382,12 +395,13 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
   }
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[94vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Produto avulso</DialogTitle>
-          <DialogDescription>Item que não veio de lote (ex.: acessório comprado à parte).</DialogDescription>
+          <DialogDescription>Item que não veio de lote (ex.: acessório comprado à parte). Busque no Mercado Livre pelo link, nome ou código, ou preencha à mão.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          <BuscaMLAvulso escolhido={ml} onEscolher={usarML} />
           <div><Label>Nome</Label><Input value={titulo} onChange={(e) => setTitulo(e.target.value)} /></div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <div><Label>Preço (R$)</Label><Input value={preco} onChange={(e) => setPreco(e.target.value)} inputMode="decimal" /></div>

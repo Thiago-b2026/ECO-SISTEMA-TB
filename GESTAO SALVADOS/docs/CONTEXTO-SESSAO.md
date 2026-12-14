@@ -616,3 +616,5 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - **Correção 14/12 (migration 0051 APLICADA):** a 0050 tinha recriado `criar_produto` com `pode_estoque()` (versão de 21/11) e tirou o
   cadastro de quem só tem a flag "Cadastro de produto" (Nagila/Viviane). 0051 volta `pode_cadastrar_produto()`.
   LIÇÃO: antes de recriar função, pegar a versão do BANCO (`pg_get_functiondef`), não a da migration mais antiga.
+- **Avulso com busca no ML (14/12, migration 0052 APLICADA):** `src/components/busca-ml-avulso.tsx` (Link pela extensão /
+  Nome / Código pela API) no topo do Produto avulso; `criar_produto` ganhou `_marca, _foto_url, _ml_link, _preco_de` (opcionais).
