@@ -1,5 +1,6 @@
 import { Link, Outlet, createRootRouteWithContext } from "@tanstack/react-router";
 import { Toaster } from "@/components/ui/sonner";
+import { AvisoVersao } from "@/components/aviso-versao";
 import type { AuthState } from "@/lib/auth";
 
 export interface RouterContext {
@@ -11,6 +12,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     <>
       <Outlet />
       <Toaster richColors position="top-right" />
+      <AvisoVersao />
     </>
   ),
   notFoundComponent: () => (

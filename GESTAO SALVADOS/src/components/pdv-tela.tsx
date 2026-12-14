@@ -106,6 +106,7 @@ export function PdvTela() {
   // desconto acima do limite só passa com autorização (pedida no PDV; o banco confere e marca como usada)
   const [aut, setAut] = useState<PedidoAut | null>(null);
   const [verAut, setVerAut] = useState(false);
+  const [limiteBanco, setLimiteBanco] = useState<number | null>(null);
   const acimaLimite = descTotal > 0 && pctDesc > limite;
   const autorizado = acimaLimite && aut?.status === "aprovada" && pctDesc <= aut.pct + 0.001;
   const passouLimite = acimaLimite && !autorizado;
@@ -205,7 +206,12 @@ export function PdvTela() {
       _observacao: null,
     });
     setFinalizando(false);
-    if (error) return toast.error(error.message);
+    if (error) {
+      // o banco barrou o desconto (limite): abre o pedido de autorização em vez de só mostrar o erro
+      const lim = error.message.match(/seu limite de ([\d,]+)%/);
+      if (lim) { setLimiteBanco(Number(lim[1].replace(",", "."))); setVerAut(true); }
+      return toast.error(error.message);
+    }
     if (cupomAuto) imprimirComprovanteDaVenda(data.id, lojaNome).then((e) => e && toast.error(e));
     setUltima({ id: data.id, numero: data.numero, total: Number(data.total), troco: Number(data.troco) });
     setAut(null);
@@ -302,7 +308,7 @@ export function PdvTela() {
           </Button>
         )}
         {verAut && filtroLoja && (
-          <PedirAutorizacaoDialog lojaId={filtroLoja} bruto={arred(bruto)} desconto={descTotal} pct={pctDesc} limite={limite}
+          <PedirAutorizacaoDialog lojaId={filtroLoja} bruto={arred(bruto)} desconto={descTotal} pct={pctDesc} limite={limiteBanco ?? limite}
             pedido={aut} onPedido={setAut} onClose={() => setVerAut(false)} />
         )}
         <div className="flex items-center justify-between gap-2 text-sm"><span>Desconto (R$)</span><Input value={descontoVenda} onChange={(e) => setDescontoVenda(e.target.value)} className="h-8 w-28 text-right" placeholder={podeDesconto ? "0,00" : "sem permissão"} disabled={!podeDesconto} title={podeDesconto ? "" : "Você não tem permissão para dar desconto"} /></div>

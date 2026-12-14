@@ -605,3 +605,6 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   (`pedir_edicao_venda`, vale 15 min); quem tem (ou admin) responde com senha no balcão ou pelo aviso
   (`responder_edicao_venda`, aplica via `_aplicar_edicao_venda`). Aviso `AvisoPedidosEdicao` dentro de AvisosFlutuantes.
   Histórico em `vendas_edicoes.autorizado_por`.
+- **14/12:** venda retroativa ganhou o pedido de autorização de desconto (igual ao PDV); PDV abre o pedido sozinho se
+  o banco barrar o desconto; `src/components/aviso-versao.tsx` (no __root) mostra "Saiu uma versão nova · Atualizar agora"
+  comparando o /assets/index-*.js da aba com o do /index.html publicado (só em produção, a cada 3 min e ao voltar à janela).

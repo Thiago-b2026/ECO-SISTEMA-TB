@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PedirAutorizacaoDialog, lerAutorizacao, type PedidoAut } from "@/components/autorizacao-desconto";
 
 interface ProdutoVenda { id: string; sku: string; titulo: string; codigo_barras: string | null; preco_venda: number; estoque_atual: number }
 interface Linha { produto: ProdutoVenda; qtd: string; preco: string }
@@ -32,7 +33,10 @@ export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => voi
   const [desconto, setDesconto] = useState("");
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([{ forma: "dinheiro", valor: "" }]);
   const hoje = formatLocalDateInput();
-  const meses = usePermissoes().limiteRetroativaMeses();
+  const { limiteRetroativaMeses, limiteDesconto, podeAcao } = usePermissoes();
+  const meses = limiteRetroativaMeses();
+  const limite = limiteDesconto();
+  const podeDesconto = podeAcao("vendas.desconto");
   /** primeiro dia permitido ("" = sem limite) */
   const minimo = meses == null ? "" : inicioRetroativa(meses, hoje);
   const fmtDia = (d: string) => d.split("-").reverse().join("/");
@@ -65,6 +69,24 @@ export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => voi
   const total = Math.max(0, Math.round((subtotal - desc) * 100) / 100);
   const pago = pagamentos.reduce((s, p) => s + (lerNumero(p.valor) ?? 0), 0);
   const falta = Math.round((total - pago) * 100) / 100;
+  // desconto acima do limite: igual ao PDV (pedir à distância ou o gerente liberar com a senha aqui)
+  const pctDesc = subtotal > 0 ? Math.round((desc / subtotal) * 10000) / 100 : 0;
+  const [aut, setAut] = useState<PedidoAut | null>(null);
+  const [verAut, setVerAut] = useState(false);
+  const acimaLimite = desc > 0 && pctDesc > limite;
+  const autorizado = acimaLimite && aut?.status === "aprovada" && pctDesc <= aut.pct + 0.001;
+  const passouLimite = acimaLimite && !autorizado;
+  useEffect(() => {
+    if (aut?.status !== "pendente") return;
+    const t = window.setInterval(async () => {
+      const r = await lerAutorizacao(aut.id);
+      if (!r) return;
+      if (r.status === "aprovada") { setAut({ ...aut, status: "aprovada", pct: r.pct ?? aut.pct }); setVerAut(false); toast.success(`Desconto de ${String(r.pct ?? aut.pct).replace(".", ",")}% autorizado. Pode lançar a venda.`); }
+      else if (r.status === "negada") { setAut(null); toast.error("O pedido de desconto foi NEGADO."); }
+      else if (r.status !== "pendente" || r.vencida) { setAut(null); if (r.vencida) toast.error("O pedido de desconto venceu (15 minutos). Peça de novo."); }
+    }, 4000);
+    return () => window.clearInterval(t);
+  }, [aut?.id, aut?.status]);
 
   function adicionar(p: ProdutoVenda) {
     setLinhas((xs) => [...xs, { produto: p, qtd: "1", preco: String(p.preco_venda) }]);
@@ -83,6 +105,10 @@ export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => voi
       if (q > l.produto.estoque_atual) return toast.error(`Estoque insuficiente em "${l.produto.titulo}" (tem ${l.produto.estoque_atual}).`);
     }
     if (falta > 0.009) return toast.error(`Faltam ${fmtBRL(falta)} nos pagamentos.`);
+    if (passouLimite) {
+      if (limite > 0) setVerAut(true);
+      return toast.error(limite > 0 ? `Desconto de ${String(pctDesc).replace(".", ",")}% passa do seu limite de ${String(limite).replace(".", ",")}%. Peça autorização.` : "Você não tem permissão para dar desconto.");
+    }
     if (!motivo.trim()) return toast.error("Informe o motivo (ex.: sistema fora do ar no sábado).");
     const quando = saleDateTimePartsToIso(data, hora || "12:00");
     if (new Date(quando) > new Date()) return toast.error("A data e a hora não podem ser no futuro.");
@@ -178,7 +204,18 @@ export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => voi
             </div>
             <div className="space-y-2 rounded-md border bg-muted/30 p-3 text-sm">
               <div className="flex justify-between"><span>Subtotal</span><b>{fmtBRL(subtotal)}</b></div>
-              <div className="flex items-center justify-between gap-2"><span>Desconto (R$)</span><Input value={desconto} inputMode="decimal" onChange={(e) => setDesconto(e.target.value)} className="h-8 w-28 text-right" /></div>
+              <div className="flex items-center justify-between gap-2"><span>Desconto (R$)</span><Input value={desconto} inputMode="decimal" onChange={(e) => setDesconto(e.target.value)} className="h-8 w-28 text-right" placeholder={podeDesconto ? "0,00" : "sem permissão"} disabled={!podeDesconto} /></div>
+              {podeDesconto && limite < 100 && (
+                <div className={`text-xs ${passouLimite ? "font-semibold text-destructive" : "text-muted-foreground"}`}>
+                  Desconto {String(pctDesc).replace(".", ",")}% · seu limite: {String(limite).replace(".", ",")}%{passouLimite ? " (passou)" : ""}
+                </div>
+              )}
+              {autorizado && <div className="rounded bg-success/15 px-2 py-1 text-xs font-semibold text-success">✅ Desconto autorizado até {String(aut!.pct).replace(".", ",")}%</div>}
+              {passouLimite && limite > 0 && (
+                <Button type="button" size="sm" variant={aut?.status === "pendente" ? "outline" : "default"} className="w-full" onClick={() => setVerAut(true)}>
+                  {aut?.status === "pendente" ? <><Loader2 className="animate-spin" /> Aguardando autorização…</> : "Pedir autorização do desconto"}
+                </Button>
+              )}
               <div className="flex justify-between text-base"><span>Total</span><b>{fmtBRL(total)}</b></div>
               <div className={`flex justify-between ${falta > 0.009 ? "text-destructive" : "text-success"}`}><span>{falta > 0.009 ? "Falta pagar" : falta < -0.009 ? "Troco" : "Pago"}</span><b>{fmtBRL(Math.abs(falta))}</b></div>
             </div>
@@ -194,6 +231,10 @@ export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => voi
             <Button onClick={salvar} disabled={salvando}>{salvando ? <Loader2 className="animate-spin" /> : <History />} Lançar venda retroativa</Button>
           </div>
         </div>
+        {verAut && lojaId && (
+          <PedirAutorizacaoDialog lojaId={lojaId} bruto={Math.round(subtotal * 100) / 100} desconto={desc} pct={pctDesc} limite={limite}
+            pedido={aut} onPedido={setAut} onClose={() => setVerAut(false)} />
+        )}
       </DialogContent>
     </Dialog>
   );
