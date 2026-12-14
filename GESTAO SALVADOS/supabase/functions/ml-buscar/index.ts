@@ -117,7 +117,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const log: string[] = [];
   try {
-    const { erro } = await exigirPapel(req, ["admin", "gerente", "estoquista"]);
+    // estoque/gerência, ou quem pode cadastrar produto (flag "Cadastro de produto" → Produto avulso)
+    const { erro } = await exigirPapel(req, ["admin", "gerente", "estoquista"], "pode_cadastrar_produto");
     if (erro) return erro;
 
     const { tipo, valor, limite } = await req.json().catch(() => ({}));

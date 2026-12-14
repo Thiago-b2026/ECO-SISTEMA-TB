@@ -618,3 +618,6 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   LIÇÃO: antes de recriar função, pegar a versão do BANCO (`pg_get_functiondef`), não a da migration mais antiga.
 - **Avulso com busca no ML (14/12, migration 0052 APLICADA):** `src/components/busca-ml-avulso.tsx` (Link pela extensão /
   Nome / Código pela API) no topo do Produto avulso; `criar_produto` ganhou `_marca, _foto_url, _ml_link, _preco_de` (opcionais).
+- **14/12 (tarde):** função `ml-buscar` publicada aceitando também `pode_cadastrar_produto()` (vendedor com a flag Cadastro de
+  produto) — `exigirPapel(req, papeis, permissaoExtra)`. Captura pela extensão aceita links curtos `meli.la`.
+  Editar produto ganhou "Buscar no ML" para completar foto/marca/link (e "Usar o nome do anúncio").

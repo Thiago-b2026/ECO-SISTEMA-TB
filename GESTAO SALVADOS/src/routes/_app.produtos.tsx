@@ -469,6 +469,13 @@ function EditarProdutoDialog({ produto, outros, podePreco, verCusto, onClose, on
   const descDe = (p: number | null, ml: number | null) => (p != null && ml ? String(Math.round((1 - p / ml) * 1000) / 10) : "");
   const [desc, setDesc] = useState(descDe(Number(produto.preco_venda), produto.preco_de != null ? Number(produto.preco_de) : null));
   const [salvando, setSalvando] = useState(false);
+  // completar foto/marca/link pelo Mercado Livre (produto cadastrado sem foto)
+  const [buscarML, setBuscarML] = useState(false);
+  const [ml, setMl] = useState<Candidato | null>(null);
+  function usarML(c: Candidato | null) {
+    setMl(c);
+    if (c?.gtin && !ean) setEan(c.gtin.replace(/\D/g, ""));
+  }
   function mudarPreco(v: string) {
     setPreco(v);
     setDesc(descDe(lerNumero(v), lerNumero(precoML)));
@@ -498,6 +505,11 @@ function EditarProdutoDialog({ produto, outros, podePreco, verCusto, onClose, on
     const de = precoML.trim() ? lerNumero(precoML) : null;
     if (podePreco && de !== (produto.preco_de != null ? Number(produto.preco_de) : null)) patch.preco_de = de;
     if (verCusto) patch.custo_unit = custo.trim() ? lerNumero(custo) : null;
+    if (ml) {
+      if (ml.foto) patch.foto_url = ml.foto;
+      if (ml.link) patch.ml_link = ml.link;
+      if (ml.marca) patch.marca = ml.marca;
+    }
     setSalvando(true);
     const { error } = await supabase.from("produtos").update(patch).eq("id", produto.id);
     setSalvando(false);
@@ -509,12 +521,23 @@ function EditarProdutoDialog({ produto, outros, podePreco, verCusto, onClose, on
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[94vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Editar produto</DialogTitle>
           <DialogDescription>{produto.sku} · estoque {Number(produto.estoque_atual)} (estoque se corrige em "Movimentar estoque")</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          <div className="flex items-center gap-2 rounded-md border p-2">
+            {(ml?.foto ?? produto.foto_url) ? <img src={ml?.foto ?? produto.foto_url ?? ""} alt="" className="size-14 shrink-0 rounded bg-white object-contain" /> : <div className="grid size-14 shrink-0 place-items-center rounded bg-muted text-[10px] text-muted-foreground">sem foto</div>}
+            <div className="flex-1 text-xs text-muted-foreground">{ml ? "Foto, marca e link do anúncio entram ao salvar." : produto.foto_url ? "Foto do produto." : "Produto sem foto: busque no Mercado Livre para completar."}</div>
+            {!buscarML && <Button type="button" size="sm" variant="outline" onClick={() => setBuscarML(true)}>Buscar no ML</Button>}
+          </div>
+          {buscarML && (
+            <div className="space-y-1">
+              <BuscaMLAvulso escolhido={ml} onEscolher={usarML} />
+              {ml && ml.titulo !== titulo && <Button type="button" size="sm" variant="link" className="h-auto p-0 text-xs" onClick={() => setTitulo(ml.titulo)}>Usar o nome do anúncio</Button>}
+            </div>
+          )}
           <div><Label>Nome</Label><Input value={titulo} onChange={(e) => setTitulo(e.target.value)} autoFocus /></div>
           {achado && (
             <div className="rounded-md border border-destructive bg-destructive/10 p-2 text-sm text-destructive">

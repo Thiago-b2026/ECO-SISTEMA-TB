@@ -108,7 +108,7 @@ export function extensaoInstalada(): boolean {
  */
 export function capturarPeloNavegador(link: string, limiteMs = 30000): Promise<CapturaML> {
   const alvo = url(link);
-  if (!alvo || !/mercadoli(vre|bre)\./i.test(new URL(alvo).hostname)) return Promise.reject(new Error("Cole um link do Mercado Livre."));
+  if (!alvo || !/(mercadoli(vre|bre)\.|(^|\.)meli\.la$)/i.test(new URL(alvo).hostname)) return Promise.reject(new Error("Cole um link do Mercado Livre."));
   const aba = window.open(alvo, `pdv-captura|${window.location.origin}`);
   if (!aba) return Promise.reject(new Error("O navegador bloqueou a aba do anúncio. Permita pop-ups deste site e busque de novo."));
   window.focus();

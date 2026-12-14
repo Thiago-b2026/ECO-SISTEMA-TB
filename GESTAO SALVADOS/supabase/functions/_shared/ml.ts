@@ -34,8 +34,12 @@ export function adminClient(): SupabaseClient {
   });
 }
 
-/** Confere o usuário logado (JWT do app) e se ele tem um dos papéis. */
-export async function exigirPapel(req: Request, papeis: string[]) {
+/**
+ * Confere o usuário logado (JWT do app) e se ele tem um dos papéis.
+ * `permissaoExtra`: nome de uma função do banco (sem argumentos, lê auth.uid()) que também libera o acesso
+ * (ex.: "pode_cadastrar_produto" = vendedor com a flag Cadastro de produto).
+ */
+export async function exigirPapel(req: Request, papeis: string[], permissaoExtra?: string) {
   const auth = req.headers.get("Authorization") ?? "";
   const userClient = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
     global: { headers: { Authorization: auth } },
@@ -44,6 +48,10 @@ export async function exigirPapel(req: Request, papeis: string[]) {
   const { data, error } = await userClient.auth.getUser();
   if (error || !data.user) return { erro: json({ erro: "Faça login novamente." }, 401) };
   const { data: ok } = await adminClient().rpc("has_any_role", { _user_id: data.user.id, _roles: papeis });
+  if (!ok && permissaoExtra) {
+    const { data: extra } = await userClient.rpc(permissaoExtra);
+    if (extra === true) return { user: data.user };
+  }
   if (!ok) return { erro: json({ erro: "Seu perfil não tem acesso a esta função." }, 403) };
   return { user: data.user };
 }
