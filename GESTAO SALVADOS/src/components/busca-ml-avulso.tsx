@@ -45,9 +45,10 @@ export function BuscaMLAvulso({ escolhido, onEscolher }: { escolhido: Candidato 
       const { candidatos: r, aviso: a } = await buscarMLComAviso(aba, texto, 5);
       setCandidatos(r);
       if (a) setAviso((x) => (x ? `${x} · ${a}` : a));
-      if (r.length === 0) toast.info("Nada encontrado no Mercado Livre. Preencha à mão.");
+      if (r.length === 0) setAviso((x) => [x, "Nada encontrado no Mercado Livre. Tente pela aba Nome ou preencha à mão."].filter(Boolean).join(" · "));
     } catch (err) {
-      toast.error((err as Error).message);
+      // fica na tela (o aviso do canto some rápido e ninguém consegue ler o motivo)
+      setAviso((x) => [x, (err as Error).message].filter(Boolean).join(" · "));
     } finally {
       setBuscando(false);
     }
@@ -85,10 +86,11 @@ export function BuscaMLAvulso({ escolhido, onEscolher }: { escolhido: Candidato 
       {aba === "link" && (
         extensaoLeCatalogo()
           ? <p className="text-[11px] text-muted-foreground">🧩 Extensão {versaoExtensao()} instalada (lê anúncio e catálogo).</p>
-          : <p className="text-[11px] text-muted-foreground">
-              {extensaoInstalada() ? `🧩 Extensão ${versaoExtensao()} (antiga): atualize para ler o preço dos links de catálogo.` : "🧩 Sem a extensão o preço pode não vir."}{" "}
-              <a href="/extensao-salvados-lp.zip" download className="text-primary underline">baixar extensão</a>
-            </p>
+          : <div className="space-y-1 rounded-md border border-warning bg-warning/15 p-2 text-xs">
+              <p className="font-semibold">🧩 {extensaoInstalada() ? `A extensão deste computador está antiga (${versaoExtensao()}).` : "A extensão não está ativa neste computador."}</p>
+              <p>Assim, a busca por link pode vir sem preço ou não achar o anúncio (links meli.la não abrem).</p>
+              <p>Confira em <code>chrome://extensions</code> se a "Salvados LP" está ligada e aperte F5 aqui. Se não estiver lá, <a href="/extensao-salvados-lp.zip" download className="font-semibold text-primary underline">baixe a extensão</a>. Enquanto isso, use a busca por <b>Nome</b>.</p>
+            </div>
       )}
       {aviso && <p className="rounded-md border border-warning bg-warning/15 p-2 text-xs">⚠️ {aviso}</p>}
       {candidatos && candidatos.length > 0 && (

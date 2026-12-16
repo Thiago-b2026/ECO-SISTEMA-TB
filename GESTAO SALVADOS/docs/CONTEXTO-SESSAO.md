@@ -621,3 +621,7 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - **14/12 (tarde):** função `ml-buscar` publicada aceitando também `pode_cadastrar_produto()` (vendedor com a flag Cadastro de
   produto) — `exigirPapel(req, papeis, permissaoExtra)`. Captura pela extensão aceita links curtos `meli.la`.
   Editar produto ganhou "Buscar no ML" para completar foto/marca/link (e "Usar o nome do anúncio").
+- **16/12:** migration 0053 APLICADA: `estoque_outras_lojas` acha por palavras (qualquer ordem, sem acento). PDV: botão "Procurar nas outras
+  lojas" no fim da lista de resultados; produto zerado procura também pelo nome. Produto avulso: aviso fixo quando a extensão
+  não está ativa/antiga e motivo do erro fica na tela (Vivi cadastrou sem foto em 16/12, provável extensão desligada no PC dela).
+  Pendente (ideia): botão para pedir o lançamento de produto que está em lote não lançado.

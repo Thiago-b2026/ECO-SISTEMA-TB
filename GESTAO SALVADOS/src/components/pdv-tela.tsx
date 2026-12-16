@@ -55,10 +55,11 @@ export function PdvTela() {
   /** Não achou no estoque, mas está num lote da loja ainda não lançado (explica por que não aparece) */
   // produto sem estoque aqui: onde mais ele está (lote não lançado / outras lojas)
   const [semEstoque, setSemEstoque] = useState<SemEstoque | null>(null);
-  async function mostrarSemEstoque(termo: string, nome?: string) {
+  const [termoBuscado, setTermoBuscado] = useState("");
+  async function mostrarSemEstoque(termo: string, nome?: string, temAqui = false) {
     if (!filtroLoja) return;
     const r = await procurarSemEstoque(filtroLoja, termo, nome);
-    setSemEstoque({ ...r, termo: nome ?? termo });
+    setSemEstoque({ ...r, termo: nome ?? termo, temAqui });
   }
   const [carrinho, setCarrinho] = useState<ItemCarrinho[]>([]);
   const [descontoVenda, setDescontoVenda] = useState("");
@@ -160,6 +161,7 @@ export function PdvTela() {
     const t = busca.trim();
     if (!t || !filtroLoja) return;
     setSemEstoque(null);
+    setTermoBuscado(t);
     const cols = "id, sku, codigo_barras, titulo, preco_venda, estoque_atual";
     // 1) código exato (bipado): SKU ou EAN — só letras/números/hífen entram no filtro
     const cod = t.toUpperCase().replace(/[^A-Z0-9-]/g, "");
@@ -263,6 +265,9 @@ export function PdvTela() {
                 <span className="font-semibold whitespace-nowrap">{fmtBRL(Number(p.preco_venda))}</span>
               </button>
             ))}
+            <button type="button" onClick={() => void mostrarSemEstoque(termoBuscado, undefined, true)} className="w-full p-2 text-left text-sm font-medium text-primary hover:bg-muted">
+              🏬 Não é nenhum desses? Procurar "{termoBuscado}" nas outras lojas
+            </button>
           </Card>
         )}
         <Card className="p-3 overflow-x-auto">

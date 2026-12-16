@@ -18,23 +18,32 @@ const fmtQtd = (n: number) => Number(n).toLocaleString("pt-BR", { maximumFractio
 export interface NoLote { lote_nome: string; titulo: string; quantidade: number; pronto: boolean }
 export interface OutraLoja { loja_id: string; loja_nome: string; produto_id: string; titulo: string; codigo_barras: string | null; estoque: number; preco_venda: number }
 /** zerados = produtos desta loja que batem com a busca, mas estão com estoque zerado */
-export interface SemEstoque { termo: string; lotes: NoLote[]; outras: OutraLoja[]; zerados: string[] }
+export interface SemEstoque { termo: string; lotes: NoLote[]; outras: OutraLoja[]; zerados: string[];
+  /** a busca também achou produto com estoque NESTA loja (a pessoa pediu para ver as outras) */
+  temAqui?: boolean }
 
 /** Procura o produto: zerado nesta loja, num lote não lançado desta loja e nas outras lojas. */
 export async function procurarSemEstoque(lojaId: string, termo: string, zeradoConhecido?: string): Promise<SemEstoque> {
   const digitos = termo.replace(/\D/g, "");
-  const [a, b, c] = await Promise.all([
+  // produto bipado/zerado: o da outra loja pode estar sem código de barras, então procura também pelo nome
+  const peloNome = zeradoConhecido && zeradoConhecido !== termo ? zeradoConhecido : null;
+  const nada = Promise.resolve({ data: [] as unknown[] });
+  const [a, b, c, a2, b2] = await Promise.all([
     supabase.rpc("produtos_em_lote_nao_lancado", { _loja_id: lojaId, _termo: termo }),
     supabase.rpc("estoque_outras_lojas", { _loja_id: lojaId, _termo: termo }),
     zeradoConhecido
       ? Promise.resolve({ data: [{ titulo: zeradoConhecido }] })
       : supabase.from("produtos").select("titulo").eq("loja_id", lojaId).eq("ativo", true).lte("estoque_atual", 0)
           .or(digitos.length >= 8 ? `codigo_barras.eq.${digitos}` : `titulo.ilike.%${termo.replace(/[%_,()]/g, "")}%`).limit(5),
+    peloNome ? supabase.rpc("produtos_em_lote_nao_lancado", { _loja_id: lojaId, _termo: peloNome }) : nada,
+    peloNome ? supabase.rpc("estoque_outras_lojas", { _loja_id: lojaId, _termo: peloNome }) : nada,
   ]);
+  const lotes = [...((a.data ?? []) as NoLote[]), ...((a2.data ?? []) as NoLote[])];
+  const outras = [...((b.data ?? []) as OutraLoja[]), ...((b2.data ?? []) as OutraLoja[])];
   return {
     termo,
-    lotes: (a.data ?? []) as NoLote[],
-    outras: (b.data ?? []) as OutraLoja[],
+    lotes: lotes.filter((x, i) => lotes.findIndex((y) => y.lote_nome === x.lote_nome && y.titulo === x.titulo) === i),
+    outras: outras.filter((x, i) => outras.findIndex((y) => y.produto_id === x.produto_id) === i),
     zerados: ((c.data ?? []) as { titulo: string }[]).map((x) => x.titulo),
   };
 }
@@ -58,6 +67,13 @@ export function PainelSemEstoque({ lojaId, info, onClose }: { lojaId: string; in
 
   const zeradosTxt = info.zerados.slice(0, 3).join(", ") + (info.zerados.length > 3 ? "…" : "");
   // não achou em lugar nenhum: deixa claro se é ESTOQUE ZERADO (cadastrado aqui) ou PRODUTO NÃO CADASTRADO
+  if (!info.lotes.length && !info.outras.length && info.temAqui)
+    return (
+      <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 p-3 text-sm">
+        <span>Nenhuma outra loja tem <b>"{info.termo}"</b> em estoque.</span>
+        <Button size="icon" variant="ghost" className="size-6" onClick={onClose}><X /></Button>
+      </div>
+    );
   if (!info.lotes.length && !info.outras.length)
     return (
       <div className="flex items-start justify-between gap-2 rounded-md border-2 border-destructive bg-destructive/10 p-3 text-sm">
@@ -77,7 +93,7 @@ export function PainelSemEstoque({ lojaId, info, onClose }: { lojaId: string; in
   return (
     <div className="space-y-2 rounded-md border-2 border-warning bg-warning/15 p-3 text-sm">
       <div className="flex items-start justify-between gap-2">
-        <div className="font-bold">⚠️ "{info.termo}" não tem estoque nesta loja, mas foi encontrado:</div>
+        <div className="font-bold">{info.temAqui ? `"${info.termo}" também foi encontrado:` : `⚠️ "${info.termo}" não tem estoque nesta loja, mas foi encontrado:`}</div>
         <Button size="icon" variant="ghost" className="size-6" onClick={onClose}><X /></Button>
       </div>
       {info.zerados.length > 0 && <div className="text-xs">Nesta loja: <b>{zeradosTxt}</b> está cadastrado, com estoque zerado.</div>}
