@@ -625,3 +625,5 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   lojas" no fim da lista de resultados; produto zerado procura também pelo nome. Produto avulso: aviso fixo quando a extensão
   não está ativa/antiga e motivo do erro fica na tela (Vivi cadastrou sem foto em 16/12, provável extensão desligada no PC dela).
   Pendente (ideia): botão para pedir o lançamento de produto que está em lote não lançado.
+- **16/12 (Lotes):** migration 0054 APLICADA: `pode_lotes()` aceita quem tem a tela `pdv.lotes` + área Lotes "ver" (antes só por perfil; a aba
+  abria vazia para vendedor). Inserir/editar/excluir seguem a área Lotes. `lancar_lote_estoque` e mercadológico continuam com `pode_estoque()`.
