@@ -627,3 +627,6 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   Pendente (ideia): botão para pedir o lançamento de produto que está em lote não lançado.
 - **16/12 (Lotes):** migration 0054 APLICADA: `pode_lotes()` aceita quem tem a tela `pdv.lotes` + área Lotes "ver" (antes só por perfil; a aba
   abria vazia para vendedor). Inserir/editar/excluir seguem a área Lotes. `lancar_lote_estoque` e mercadológico continuam com `pode_estoque()`.
+- **17/12 (custo 45%):** migration 0055 APLICADA: 30 avulsos da Viviane e da Nágila (depois da 0047) voltaram a custo = 45% do preço
+  (estavam 50% em 14/12, 40% e, desde 16/12, R$ 45,00 digitado no modo R$ do CampoCusto). Cópia em `backup.custo_produtos_20261217`.
+  ELMORANE (Eldorado) tem 150 de 160 fora dos 45%: não mexido (não foi pedido).
