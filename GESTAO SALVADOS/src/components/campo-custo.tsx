@@ -1,5 +1,5 @@
 // Um campo só para o custo, com o seletor "R$ | %": digita o valor real ou a % do preço (a margem negociada).
-// A escolha fica guardada no aparelho e vira o padrão da próxima vez.
+// Abre SEMPRE em % (o padrão combinado é 45% do preço); para digitar o valor, a pessoa troca para R$ no seletor.
 import { useEffect, useState } from "react";
 import { lerNumero } from "@/lib/precificacao";
 import { fmtBRL } from "@/lib/format";
@@ -8,12 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 type Modo = "valor" | "pct";
-const CHAVE = "custo.modo";
 const txt = (n: number) => String(n).replace(".", ",");
 
 /** `custo` é sempre o valor em R$ (texto); `preco` é o preço de referência usado no %. */
 export function CampoCusto({ custo, onCusto, preco, label = "Custo" }: { custo: string; onCusto: (v: string) => void; preco: string; label?: string }) {
-  const [modo, setModo] = useState<Modo>(() => (localStorage.getItem(CHAVE) === "pct" ? "pct" : "valor"));
+  const [modo, setModo] = useState<Modo>("pct");
   const p = lerNumero(preco);
   const c = lerNumero(custo);
   const pctAtual = c != null && p ? Math.round((c / p) * 1000) / 10 : null;
@@ -28,7 +27,6 @@ export function CampoCusto({ custo, onCusto, preco, label = "Custo" }: { custo: 
 
   function trocar(m: Modo) {
     setModo(m);
-    localStorage.setItem(CHAVE, m);
     if (m === "pct") setPct(pctAtual != null ? txt(pctAtual) : "");
   }
 

@@ -630,3 +630,7 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - **17/12 (custo 45%):** migration 0055 APLICADA: 30 avulsos da Viviane e da Nágila (depois da 0047) voltaram a custo = 45% do preço
   (estavam 50% em 14/12, 40% e, desde 16/12, R$ 45,00 digitado no modo R$ do CampoCusto). Cópia em `backup.custo_produtos_20261217`.
   ELMORANE (Eldorado) tem 150 de 160 fora dos 45%: não mexido (não foi pedido).
+- **17/12 (custo 45% Elmorane):** migration 0056 APLICADA: 54 avulsos da Elmorane voltaram a 45% do preço (44 tinham custo >= preço);
+  produtos de lote NÃO mexidos (custo do rateio do lote). Cópia em `backup.custo_produtos_20261217b`.
+  `CampoCusto` agora abre SEMPRE em % (não lembra mais a escolha); para valor em R$ troca no seletor.
+  Pendente de decisão: perfil "Financeiro" (Eva Regina está como gerente) e tela "Auditoria e Produtividade" (proposta feita).
