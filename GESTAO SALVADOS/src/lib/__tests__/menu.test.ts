@@ -31,7 +31,7 @@ describe("menu do PDV: DASHBOARD, PDV · FRENTE DE LOJA, CADASTRO DE PRODUTOS, C
     const gs = grupos(TUDO);
     expect(gs.map((b) => b.nome)).toEqual(["Dashboard", "PDV · Frente de loja", "Cadastro de produtos", "Cadastro de usuários", "Financeiro", "CRM e WhatsApp"]);
     const itens = (nome: string) => gs.find((b) => b.nome === nome)!.itens.map((i) => i.label);
-    expect(itens("Dashboard")).toEqual(["Dashboard"]); // Relatórios virou aba dentro do Dashboard
+    expect(itens("Dashboard")).toEqual(["Dashboard", "Auditoria e produtividade"]); // Relatórios virou aba dentro do Dashboard
     expect(itens("PDV · Frente de loja")).toEqual(["PDV", "Vendas e notas"]);
     expect(itens("Cadastro de produtos")).toEqual(["Produtos"]);
     expect(itens("Cadastro de usuários")).toEqual(["Cadastro", "Empresas"]);

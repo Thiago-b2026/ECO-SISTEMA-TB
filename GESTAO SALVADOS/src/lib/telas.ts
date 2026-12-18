@@ -92,6 +92,8 @@ export const TELAS: Tela[] = [
   // PDV Salvados
   { codigo: "pdv.dashboard", nome: "Dashboard", sistema: "pdv", grupo: "dashboard", rota: "/dashboard", perfis: TODOS },
   { codigo: "pdv.relatorios", nome: "Relatórios", sistema: "pdv", grupo: "dashboard", rota: "/relatorios", area: "relatorios", perfis: GESTOR },
+  // quem lançou o quê, produtividade e tempo por usuário (migration 0059). Só com a flag; o admin sempre vê.
+  { codigo: "pdv.auditoria", nome: "Auditoria e produtividade", sistema: "pdv", grupo: "dashboard", rota: "/auditoria", perfis: ["admin"] },
   { codigo: "pdv.pdv", nome: "PDV", sistema: "pdv", grupo: "frente", rota: "/pdv", area: "vendas", perfis: VENDA },
   { codigo: "pdv.vendas", nome: "Vendas e notas", sistema: "pdv", grupo: "frente", rota: "/vendas", area: "vendas", perfis: VENDA },
   { codigo: "pdv.estoque", nome: "Estoque", sistema: "pdv", grupo: "produtos", rota: "/estoque", area: "produtos", perfis: ESTOQUE },

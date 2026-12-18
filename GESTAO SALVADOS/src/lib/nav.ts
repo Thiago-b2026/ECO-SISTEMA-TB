@@ -19,6 +19,7 @@ import {
   ListTree,
   Gauge,
   MessagesSquare,
+  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 import type { AppRole } from "@/lib/auth";
@@ -84,6 +85,7 @@ export const NAV: NavItem[] = [
   // DASHBOARD
   { to: "/dashboard", label: "Dashboard", icon: Gauge, roles: TODOS, fase: 1, grupo: "dashboard", tela: "pdv.dashboard" },
   { to: "/relatorios", label: "Relatórios", icon: LayoutDashboard, roles: GESTOR, fase: 1, grupo: "dashboard", modulo: "relatorios", tela: "pdv.relatorios", oculto: true }, // virou aba do Dashboard
+  { to: "/auditoria", label: "Auditoria e produtividade", icon: ShieldCheck, roles: ["admin"], fase: 1, grupo: "dashboard", tela: "pdv.auditoria" },
 
   // PDV · FRENTE DE LOJA
   { to: "/pdv", label: "PDV", icon: ShoppingCart, roles: ["admin", "gerente", "vendedor"], fase: 1, grupo: "frente", modulo: "vendas", tela: "pdv.pdv" },

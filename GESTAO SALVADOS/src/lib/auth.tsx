@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 
-export type AppRole = "admin" | "gerente" | "vendedor" | "estoquista";
+export type AppRole = "admin" | "gerente" | "vendedor" | "estoquista" | "financeiro";
 
 export interface Profile {
   id: string;
@@ -99,6 +99,8 @@ export function homeRouteFor(role: AppRole | null): string {
       return "/pdv";
     case "estoquista":
       return "/lotes";
+    case "financeiro":
+      return "/financeiro";
     default:
       return "/sem-acesso";
   }

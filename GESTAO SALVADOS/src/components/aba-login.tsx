@@ -16,7 +16,7 @@ import { PermissoesDialog } from "@/components/editor-permissoes";
 import type { Pessoa } from "@/components/pessoa-form";
 
 const PAPEIS: { id: AppRole; label: string }[] = [
-  { id: "vendedor", label: "Vendedor" }, { id: "estoquista", label: "Estoquista" }, { id: "gerente", label: "Gerente" }, { id: "admin", label: "Admin" },
+  { id: "vendedor", label: "Vendedor" }, { id: "estoquista", label: "Estoquista" }, { id: "financeiro", label: "Financeiro" }, { id: "gerente", label: "Gerente" }, { id: "admin", label: "Admin" },
 ];
 
 export function AbaLogin({ pessoa, onMudou }: { pessoa: Pessoa; onMudou: (p: Pessoa) => void }) {

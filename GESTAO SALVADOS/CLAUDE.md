@@ -47,6 +47,7 @@ estoque, PDV, caixa, relatórios e financeiro. Substitui o "SuperMix PDV" feito 
 | gerente | tudo, menos Usuários |
 | vendedor | PDV, Produtos (consulta), Vendas, Caixa |
 | estoquista | Lotes, Produtos e estoque |
+| financeiro | Financeiro (pagar/receber, baixas, fluxo, DRE, contas, plano de contas); sem caixa, vendas e estoque (`pode_financeiro()`) |
 
 O menu fica em `src/lib/nav.ts`. Quem vê cada tela: permissões do Ecossistema SISTEMA → GRUPO → TELA (`src/lib/telas.ts`; tabelas `sistemas`, `grupos`, `telas`, `usuario_telas`; padrão bloqueado; admin vê tudo; regras no `CLAUDE.md` da raiz). A tabela acima é só o acesso padrão de cada perfil (modelos e modo de segurança). Este sistema tem o código `pdv`. O primeiro usuário criado no
 Supabase vira admin automaticamente (trigger `handle_new_user`).

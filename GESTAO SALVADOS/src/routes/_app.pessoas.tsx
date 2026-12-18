@@ -29,7 +29,7 @@ export const Route = createFileRoute("/_app/pessoas")({
   component: PaginaPessoas,
 });
 
-const PAPEL: Record<AppRole, string> = { admin: "Admin", gerente: "Gerente", vendedor: "Vendedor", estoquista: "Estoquista" };
+const PAPEL: Record<AppRole, string> = { admin: "Admin", gerente: "Gerente", vendedor: "Vendedor", estoquista: "Estoquista", financeiro: "Financeiro" };
 
 /**
  * CADASTRO DE USUÁRIOS → Cadastro: clientes, fornecedores, funcionários e usuários numa tela só (flags na pessoa).

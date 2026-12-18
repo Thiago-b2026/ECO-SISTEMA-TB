@@ -6,7 +6,7 @@
 //  sistema = "metas": cria só o login e dá o acesso do Meta de Vendas pelo perfil
 //    (metas._definir_acesso_usuario → telas/ações por unidade + cadastro de vendedor). Também sem efeitos do PDV.
 
-export const PAPEIS = ["admin", "gerente", "vendedor", "estoquista"];
+export const PAPEIS = ["admin", "gerente", "vendedor", "estoquista", "financeiro"];
 export const PERFIS_CHECKLIST = ["operador", "supervisor", "gestor"];
 export const PERFIS_METAS = ["vendedor", "gerente", "gestor"];
 

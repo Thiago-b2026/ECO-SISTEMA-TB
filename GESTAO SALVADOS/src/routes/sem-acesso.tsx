@@ -19,8 +19,8 @@ function SemAcesso() {
         <ShieldAlert className="size-12 mx-auto text-warning" />
         <h1 className="text-xl font-bold">Usuário sem perfil</h1>
         <p className="text-sm text-muted-foreground">
-          {profile?.email ?? "Seu usuário"} ainda não tem um perfil (admin, gerente, vendedor ou
-          estoquista). Peça ao administrador para liberar seu acesso.
+          {profile?.email ?? "Seu usuário"} ainda não tem um perfil (admin, gerente, vendedor,
+          estoquista ou financeiro). Peça ao administrador para liberar seu acesso.
         </p>
         <Button variant="outline" onClick={signOut}>Sair</Button>
       </div>

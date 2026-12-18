@@ -63,7 +63,7 @@ function SeletorLoja() {
   );
 }
 
-const ROLE_LABEL = { admin: "Admin", gerente: "Gerente", vendedor: "Vendedor", estoquista: "Estoquista" } as const;
+const ROLE_LABEL = { admin: "Admin", gerente: "Gerente", vendedor: "Vendedor", estoquista: "Estoquista", financeiro: "Financeiro" } as const;
 
 function AppShell() {
   const { role, profile, signOut } = useAuth();

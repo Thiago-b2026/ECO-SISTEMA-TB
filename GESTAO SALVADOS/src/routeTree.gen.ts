@@ -16,6 +16,7 @@ import { Route as FrenteRouteImport } from './routes/frente'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as NovaSenhaRouteImport } from './routes/nova-senha'
 import { Route as SemAcessoRouteImport } from './routes/sem-acesso'
+import { Route as AppAuditoriaRouteImport } from './routes/_app.auditoria'
 import { Route as AppCadastroUsuariosRouteImport } from './routes/_app.cadastro-usuarios'
 import { Route as AppCaixaRouteImport } from './routes/_app.caixa'
 import { Route as AppContaRouteImport } from './routes/_app.conta'
@@ -73,6 +74,11 @@ const SemAcessoRoute = SemAcessoRouteImport.update({
   id: '/sem-acesso',
   path: '/sem-acesso',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppAuditoriaRoute = AppAuditoriaRouteImport.update({
+  id: '/auditoria',
+  path: '/auditoria',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppCadastroUsuariosRoute = AppCadastroUsuariosRouteImport.update({
   id: '/cadastro-usuarios',
@@ -197,6 +203,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/nova-senha': typeof NovaSenhaRoute
   '/sem-acesso': typeof SemAcessoRoute
+  '/auditoria': typeof AppAuditoriaRoute
   '/cadastro-usuarios': typeof AppCadastroUsuariosRoute
   '/caixa': typeof AppCaixaRoute
   '/conta': typeof AppContaRoute
@@ -228,6 +235,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/nova-senha': typeof NovaSenhaRoute
   '/sem-acesso': typeof SemAcessoRoute
+  '/auditoria': typeof AppAuditoriaRoute
   '/cadastro-usuarios': typeof AppCadastroUsuariosRoute
   '/caixa': typeof AppCaixaRoute
   '/conta': typeof AppContaRoute
@@ -261,6 +269,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/nova-senha': typeof NovaSenhaRoute
   '/sem-acesso': typeof SemAcessoRoute
+  '/_app/auditoria': typeof AppAuditoriaRoute
   '/_app/cadastro-usuarios': typeof AppCadastroUsuariosRoute
   '/_app/caixa': typeof AppCaixaRoute
   '/_app/conta': typeof AppContaRoute
@@ -294,6 +303,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/nova-senha'
     | '/sem-acesso'
+    | '/auditoria'
     | '/cadastro-usuarios'
     | '/caixa'
     | '/conta'
@@ -325,6 +335,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/nova-senha'
     | '/sem-acesso'
+    | '/auditoria'
     | '/cadastro-usuarios'
     | '/caixa'
     | '/conta'
@@ -357,6 +368,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/nova-senha'
     | '/sem-acesso'
+    | '/_app/auditoria'
     | '/_app/cadastro-usuarios'
     | '/_app/caixa'
     | '/_app/conta'
@@ -442,6 +454,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/sem-acesso'
       preLoaderRoute: typeof SemAcessoRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/auditoria': {
+      id: '/_app/auditoria'
+      path: '/auditoria'
+      fullPath: '/auditoria'
+      preLoaderRoute: typeof AppAuditoriaRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/cadastro-usuarios': {
       id: '/_app/cadastro-usuarios'
@@ -608,6 +627,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppAuditoriaRoute: typeof AppAuditoriaRoute
   AppCadastroUsuariosRoute: typeof AppCadastroUsuariosRoute
   AppCaixaRoute: typeof AppCaixaRoute
   AppContaRoute: typeof AppContaRoute
@@ -634,6 +654,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAuditoriaRoute: AppAuditoriaRoute,
   AppCadastroUsuariosRoute: AppCadastroUsuariosRoute,
   AppCaixaRoute: AppCaixaRoute,
   AppContaRoute: AppContaRoute,

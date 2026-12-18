@@ -23,6 +23,7 @@ with catalogo (codigo, nome, sistema, sistema_nome, grupo_nome, ordem, perfis, a
   ('pdv.financeiro',       'Financeiro',          'pdv', 'PDV Salvados', 'Financeiro',  160, array['admin','gerente'],                         'financeiro'),
   ('pdv.dashboard',        'Dashboard',           'pdv', 'PDV Salvados', 'Relatórios',  170, array['admin','gerente','vendedor','estoquista'], null),
   ('pdv.relatorios',       'Relatórios',          'pdv', 'PDV Salvados', 'Relatórios',  180, array['admin','gerente'],                         'relatorios'),
+  ('pdv.auditoria',        'Auditoria',           'pdv', 'PDV Salvados', 'Auditoria',   185, array['admin'],                                   null),
   ('pdv.crm',              'CRM',                 'pdv', 'PDV Salvados', 'CRM',         190, array['admin','gerente','vendedor'],              'crm'),
   ('rh.painel',            'Painel',              'rh',  'Gestão RH',    'Lançamentos', 210, array[]::text[],                              null),
   ('rh.historico',         'Histórico',           'rh',  'Gestão RH',    'Lançamentos', 220, array[]::text[],                              null),

@@ -71,6 +71,12 @@ export const MODELOS: { id: string; nome: string; desc: string; modulos: MapaMod
     telas: telas(["pdv.produtos", "pdv.lotes", "pdv.etiquetas", "pdv.mercadologico", "pdv.transferencias", "pdv.mercado_livre", "pdv.dashboard"]),
   },
   {
+    id: "financeiro", nome: "Financeiro", desc: "contas a pagar e receber, baixas, fluxo de caixa e DRE",
+    modulos: mapa("", { financeiro: "VIEX", cadastros_financeiros: "VIE", pessoas: "VIE", relatorios: "V" }),
+    acoes: acoes(["dados.exportar"]),
+    telas: telas(["pdv.financeiro", "pdv.pagamentos", "pdv.contas_bancarias", "pdv.plano_contas", "pdv.pessoas", "pdv.dashboard"]),
+  },
+  {
     id: "gerente", nome: "Gerente", desc: "tudo da loja, sem excluir cadastros e financeiro",
     modulos: mapa("VIEX", { pessoas: "VIE", financeiro: "VIE", cadastros_financeiros: "VIE" }),
     acoes: acoes("todas"),
@@ -81,7 +87,7 @@ export const MODELOS: { id: string; nome: string; desc: string; modulos: MapaMod
 ];
 
 /** Modelo sugerido ao criar um login novo, conforme o perfil escolhido. */
-export const MODELO_DO_PERFIL: Partial<Record<string, string>> = { vendedor: "vendedor", estoquista: "estoquista", gerente: "gerente" };
+export const MODELO_DO_PERFIL: Partial<Record<string, string>> = { vendedor: "vendedor", estoquista: "estoquista", financeiro: "financeiro", gerente: "gerente" };
 
 export const mapaLiberado = () => mapa("VIEX");
 export const acoesLiberadas = () => acoes("todas");

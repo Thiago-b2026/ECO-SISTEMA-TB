@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 const PAPEIS: { id: AppRole; label: string }[] = [
-  { id: "vendedor", label: "Vendedor" }, { id: "estoquista", label: "Estoquista" }, { id: "gerente", label: "Gerente" }, { id: "admin", label: "Admin" },
+  { id: "vendedor", label: "Vendedor" }, { id: "estoquista", label: "Estoquista" }, { id: "financeiro", label: "Financeiro" }, { id: "gerente", label: "Gerente" }, { id: "admin", label: "Admin" },
 ];
 
 export async function chamarAdminUsuarios(body: Record<string, unknown>) {
