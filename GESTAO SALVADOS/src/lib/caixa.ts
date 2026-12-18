@@ -34,3 +34,11 @@ export const FORMAS: { id: "dinheiro" | "pix" | "debito" | "credito" | "outro"; 
   { id: "outro", label: "Outro" },
 ];
 export const FORMA_LABEL = Object.fromEntries(FORMAS.map((f) => [f.id, f.label])) as Record<string, string>;
+
+/** Parcelas do cartão de crédito (1 = à vista). O banco aceita até 24x. */
+export const OPCOES_PARCELAS = Array.from({ length: 12 }, (_, i) => i + 1);
+/** "Crédito 3x" no parcelado; nas outras formas, o nome da forma. */
+export function rotuloPagamento(forma: string, parcelas?: number | null): string {
+  const n = Number(parcelas ?? 1);
+  return forma === "credito" && n > 1 ? `${FORMA_LABEL.credito} ${n}x` : FORMA_LABEL[forma] ?? forma;
+}

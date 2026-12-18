@@ -1,4 +1,4 @@
-// Auditoria: quem inseriu, alterou ou excluiu o quê (só admin vê).
+// Auditoria: quem inseriu, alterou ou excluiu o quê (aba Auditoria da tela "Auditoria e produtividade").
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 import { toast } from "sonner";

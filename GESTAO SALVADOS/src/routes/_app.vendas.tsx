@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { useLoja } from "@/lib/loja";
 import { fetchAllRows } from "@/lib/fetch-all";
-import { FORMA_LABEL } from "@/lib/caixa";
+import { FORMA_LABEL, rotuloPagamento } from "@/lib/caixa";
 import { fmtBRL, fmtDate } from "@/lib/format";
 import { formatLocalDateInput, localDateRangeToIso } from "@/lib/sale-datetime";
 import { Card } from "@/components/ui/card";
@@ -41,9 +41,9 @@ interface Venda {
   retroativa?: boolean;
   motivo_retroativa?: string | null;
   created_at?: string;
-  venda_pagamentos: { forma: string; valor: number; troco: number; meio_id?: string | null }[];
+  venda_pagamentos: { forma: string; valor: number; troco: number; meio_id?: string | null; parcelas?: number | null }[];
 }
-interface Edicao { id: string; created_at: string; motivo: string; antes: { data_venda: string; pagamentos: { forma: string; valor: number }[] }; depois: { data_venda: string; pagamentos: { forma: string; valor: number }[] } }
+interface Edicao { id: string; created_at: string; motivo: string; antes: { data_venda: string; pagamentos: { forma: string; valor: number; parcelas?: number }[] }; depois: { data_venda: string; pagamentos: { forma: string; valor: number; parcelas?: number }[] } }
 interface ItemVenda {
   id: string;
   descricao: string;
@@ -62,6 +62,10 @@ function PaginaVendas() {
   const [de, setDe] = useState(hoje);
   const [ate, setAte] = useState(hoje);
   const [soSuspeitas, setSoSuspeitas] = useState(false);
+  // filtros: nº da venda (procura em qualquer data), vendedor e forma de pagamento
+  const [numero, setNumero] = useState("");
+  const [vendedor, setVendedor] = useState("");
+  const [forma, setForma] = useState("");
   const [vendas, setVendas] = useState<Venda[] | null>(null);
   const [aberta, setAberta] = useState<string | null>(null);
   const [aba, setAba] = useState<"vendas" | "avulsas" | "nfe" | "nfce">("vendas");
@@ -77,8 +81,11 @@ function PaginaVendas() {
     try {
       const ini = localDateRangeToIso(de).start;
       const fim = localDateRangeToIso(ate).end;
+      const n = Number(numero.trim());
       const vs = await fetchAllRows<Venda>(() => {
-        let q = supabase.from("vendas").select("*, venda_pagamentos(forma, valor, troco, meio_id)").gte("data_venda", ini).lte("data_venda", fim).order("data_venda", { ascending: false });
+        let q = supabase.from("vendas").select("*, venda_pagamentos(forma, valor, troco, meio_id, parcelas)").order("data_venda", { ascending: false });
+        // com o nº preenchido, procura a venda em qualquer data
+        q = numero.trim() && Number.isInteger(n) ? q.eq("numero", n) : q.gte("data_venda", ini).lte("data_venda", fim);
         if (filtroLoja) q = q.eq("loja_id", filtroLoja);
         if (soSuspeitas) q = q.eq("data_suspeita", true);
         return q;
@@ -91,7 +98,7 @@ function PaginaVendas() {
   }
   useEffect(() => {
     carregar();
-  }, [filtroLoja, de, ate, soSuspeitas]);
+  }, [filtroLoja, de, ate, soSuspeitas, numero]);
 
   async function abrir(v: Venda) {
     if (aberta === v.id) return setAberta(null);
@@ -113,7 +120,9 @@ function PaginaVendas() {
     carregar();
   }
 
-  const finalizadas = (vendas ?? []).filter((v) => v.status === "finalizada");
+  const vendedores = [...new Set((vendas ?? []).map((v) => v.vendedor_nome ?? "(sem vendedor)"))].sort();
+  const lista = (vendas ?? []).filter((v) => (!vendedor || (v.vendedor_nome ?? "(sem vendedor)") === vendedor) && (!forma || v.venda_pagamentos.some((p) => p.forma === forma)));
+  const finalizadas = lista.filter((v) => v.status === "finalizada");
   const total = finalizadas.reduce((s, v) => s + Number(v.total), 0);
   const nomeLoja = (id: string) => lojas.find((l) => l.id === id)?.nome ?? "";
 
@@ -140,22 +149,34 @@ function PaginaVendas() {
       <Card className="p-4 flex flex-wrap items-end gap-2">
         <div><label className="text-xs">De</label><Input type="date" value={de} onChange={(e) => setDe(e.target.value)} /></div>
         <div><label className="text-xs">Até</label><Input type="date" value={ate} onChange={(e) => setAte(e.target.value)} /></div>
-        <Button size="sm" variant="outline" onClick={() => { setDe(hoje); setAte(hoje); }}>Hoje</Button>
-        <Button size="sm" variant="outline" onClick={() => { setDe(hoje.slice(0, 8) + "01"); setAte(hoje); }}>Este mês</Button>
+        <div><label className="text-xs">Nº da venda</label><Input className="w-28" inputMode="numeric" placeholder="qualquer data" value={numero} onChange={(e) => setNumero(e.target.value.replace(/\D/g, ""))} /></div>
+        <div>
+          <label className="text-xs">Vendedor</label>
+          <select value={vendedor} onChange={(e) => setVendedor(e.target.value)} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
+            <option value="">Todos</option>{vendedores.map((x) => <option key={x}>{x}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="text-xs">Pagamento</label>
+          <select value={forma} onChange={(e) => setForma(e.target.value)} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
+            <option value="">Todos</option>{Object.entries(FORMA_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </div>
+        {(numero || vendedor || forma) && <Button size="sm" variant="ghost" onClick={() => { setNumero(""); setVendedor(""); setForma(""); }}>Limpar filtros</Button>}
         <label className="flex items-center gap-2 text-sm ml-2"><input type="checkbox" checked={soSuspeitas} onChange={(e) => setSoSuspeitas(e.target.checked)} className="size-4 accent-primary" /> Só data suspeita</label>
         <div className="ml-auto">
           <Exportar titulo="Vendas" subtitulo={`${filtroLoja ? nomeLoja(filtroLoja) : "Todas as lojas"} · ${de} a ${ate}`}
             colunas={[{ titulo: "Nº", numero: true }, { titulo: "Data" }, { titulo: "Loja" }, { titulo: "Vendedor" }, { titulo: "Pagamento" }, { titulo: "Total (R$)", numero: true }, { titulo: "Situação" }, { titulo: "Origem" }, { titulo: "Data suspeita" }, { titulo: "Retroativa" }]}
-            linhas={() => (vendas ?? []).map((v) => [v.numero, fmtDate(v.data_venda), nomeLoja(v.loja_id), v.vendedor_nome ?? "", v.venda_pagamentos.map((p) => FORMA_LABEL[p.forma] ?? p.forma).join(" + "), Number(v.total), v.status, v.origem === "legado" ? "Sistema antigo" : "PDV", v.data_suspeita ? "sim" : "", v.retroativa ? "sim" : ""])} />
+            linhas={() => lista.map((v) => [v.numero, fmtDate(v.data_venda), nomeLoja(v.loja_id), v.vendedor_nome ?? "", v.venda_pagamentos.map((p) => rotuloPagamento(p.forma, p.parcelas)).join(" + "), Number(v.total), v.status, v.origem === "legado" ? "Sistema antigo" : "PDV", v.data_suspeita ? "sim" : "", v.retroativa ? "sim" : ""])} />
         </div>
       </Card>
       <Card className="p-4">
-        {vendas == null ? <Loader2 className="animate-spin text-muted-foreground" /> : vendas.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma venda no período.</p> : (
+        {vendas == null ? <Loader2 className="animate-spin text-muted-foreground" /> : lista.length === 0 ? <p className="text-sm text-muted-foreground">{numero ? `Nenhuma venda nº ${numero}${filtroLoja ? " nesta loja" : ""}.` : "Nenhuma venda nesse filtro."}</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-left text-muted-foreground"><tr className="border-b"><th className="py-2 pr-2">Nº</th><th className="py-2 pr-2">Data</th>{!filtroLoja && <th className="py-2 pr-2">Loja</th>}<th className="py-2 pr-2">Vendedor</th><th className="py-2 pr-2">Pagamento</th><th className="py-2 pr-2 text-right">Total</th><th className="py-2 pr-2">Situação</th><th></th></tr></thead>
               <tbody>
-                {vendas.map((v) => (
+                {lista.map((v) => (
                   <Fragment key={v.id}>
                     <tr key={v.id} className={cn("border-b", v.status === "cancelada" && "opacity-60")}>
                       <td className="py-2 pr-2 font-medium">{v.numero}</td>
@@ -165,7 +186,7 @@ function PaginaVendas() {
                       </td>
                       {!filtroLoja && <td className="py-2 pr-2 text-xs">{nomeLoja(v.loja_id)}</td>}
                       <td className="py-2 pr-2">{v.vendedor_nome ?? "—"}</td>
-                      <td className="py-2 pr-2 text-xs">{v.venda_pagamentos.map((p) => FORMA_LABEL[p.forma] ?? p.forma).join(" + ")}</td>
+                      <td className="py-2 pr-2 text-xs">{v.venda_pagamentos.map((p) => rotuloPagamento(p.forma, p.parcelas)).join(" + ")}</td>
                       <td className="py-2 pr-2 text-right font-semibold whitespace-nowrap">{fmtBRL(Number(v.total))}</td>
                       <td className="py-2 pr-2">
                         <div className="flex gap-1">
@@ -195,8 +216,8 @@ function PaginaVendas() {
                             <div key={e.id} className="mt-2 rounded border border-warning/50 bg-warning/10 p-2 text-xs">
                               ✏️ Alterada em {fmtDate(e.created_at)} · motivo: {e.motivo}
                               <div className="text-muted-foreground">
-                                Antes: {fmtDate(e.antes.data_venda)} · {e.antes.pagamentos.map((p) => `${FORMA_LABEL[p.forma] ?? p.forma} ${fmtBRL(Number(p.valor))}`).join(" + ")}
-                                {" → "}Depois: {fmtDate(e.depois.data_venda)} · {e.depois.pagamentos.map((p) => `${FORMA_LABEL[p.forma] ?? p.forma} ${fmtBRL(Number(p.valor))}`).join(" + ")}
+                                Antes: {fmtDate(e.antes.data_venda)} · {e.antes.pagamentos.map((p) => `${rotuloPagamento(p.forma, p.parcelas)} ${fmtBRL(Number(p.valor))}`).join(" + ")}
+                                {" → "}Depois: {fmtDate(e.depois.data_venda)} · {e.depois.pagamentos.map((p) => `${rotuloPagamento(p.forma, p.parcelas)} ${fmtBRL(Number(p.valor))}`).join(" + ")}
                               </div>
                             </div>
                           ))}

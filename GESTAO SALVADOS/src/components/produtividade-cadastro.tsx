@@ -48,14 +48,12 @@ function periodo(atalho: string): [string, string] {
   }
   return [hoje.slice(0, 8) + "01", hoje];
 }
-const ATALHOS = [["hoje", "Hoje"], ["ontem", "Ontem"], ["7", "7 dias"], ["mes", "Este mês"], ["passado", "Mês passado"]] as const;
 
 export function ProdutividadeCadastroDialog({ onClose }: { onClose: () => void }) {
   const { role } = useAuth();
   const { podeAcao } = usePermissoes();
   const { filtroLoja, lojas } = useLoja();
   const veTodos = role === "admin" || podeAcao("produtos.produtividade");
-  const [atalho, setAtalho] = useState("mes");
   const [[de, ate], setPer] = useState(periodo("mes"));
   const [linhas, setLinhas] = useState<LinhaProd[] | null>(null);
 
@@ -94,11 +92,8 @@ export function ProdutividadeCadastroDialog({ onClose }: { onClose: () => void }
         </DialogHeader>
 
         <div className="flex flex-wrap items-end gap-2">
-          {ATALHOS.map(([k, t]) => (
-            <Button key={k} size="sm" variant={atalho === k ? "default" : "outline"} onClick={() => { setAtalho(k); setPer(periodo(k)); }}>{t}</Button>
-          ))}
-          <Input type="date" value={de} max={ate} onChange={(e) => { setAtalho(""); setPer([e.target.value, ate]); }} className="h-8 w-36" />
-          <Input type="date" value={ate} min={de} onChange={(e) => { setAtalho(""); setPer([de, e.target.value]); }} className="h-8 w-36" />
+          <Input type="date" value={de} max={ate} onChange={(e) => setPer([e.target.value, ate])} className="h-8 w-36" aria-label="De" />
+          <Input type="date" value={ate} min={de} onChange={(e) => setPer([de, e.target.value])} className="h-8 w-36" aria-label="Até" />
           {podeAcao("dados.exportar") && <Button size="sm" variant="outline" className="ml-auto" disabled={!linhas?.length} onClick={exportar}><Download /> Excel</Button>}
         </div>
 

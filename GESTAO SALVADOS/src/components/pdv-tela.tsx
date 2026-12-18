@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { useLoja } from "@/lib/loja";
-import { FORMAS, FORMA_LABEL, meuCaixaAberto, type Caixa } from "@/lib/caixa";
+import { FORMAS, FORMA_LABEL, meuCaixaAberto, type Caixa, OPCOES_PARCELAS } from "@/lib/caixa";
 import { fmtBRL } from "@/lib/format";
 import { lerNumero } from "@/lib/precificacao";
 import { Card } from "@/components/ui/card";
@@ -40,6 +40,7 @@ interface Pagamento {
   rotulo: string;
   meio_id: string | null;
   valor: number;
+  parcelas: number;
 }
 
 const arred = (n: number) => Math.round(n * 100) / 100;
@@ -71,6 +72,7 @@ export function PdvTela() {
   const [meios, setMeios] = useState<MeioCad[]>([]);
   const [formaSel, setFormaSel] = useState<string>("pix");
   const [meioSel, setMeioSel] = useState("");
+  const [parcelasSel, setParcelasSel] = useState(1);
   const formaAtual = formas.find((f) => f.id === formaSel) ?? formas[0];
   const meiosDaForma = meios.filter((m) => m.forma_id === formaAtual?.id && (!m.loja_id || m.loja_id === filtroLoja));
   useEffect(() => {
@@ -188,7 +190,10 @@ export function PdvTela() {
     if (!v || v <= 0) return toast.error("Informe o valor.");
     if (!formaAtual) return;
     const meio = meiosDaForma.find((m) => m.id === meioSel);
-    setPagamentos((p) => [...p, { forma: formaAtual.tipo, rotulo: meio ? `${formaAtual.nome} · ${meio.nome}` : formaAtual.nome, meio_id: meio?.id ?? null, valor: arred(v) }]);
+    const parcelas = formaAtual.tipo === "credito" ? parcelasSel : 1;
+    const nome = `${formaAtual.nome}${parcelas > 1 ? ` ${parcelas}x` : formaAtual.tipo === "credito" ? " à vista" : ""}`;
+    setPagamentos((p) => [...p, { forma: formaAtual.tipo, rotulo: meio ? `${nome} · ${meio.nome}` : nome, meio_id: meio?.id ?? null, valor: arred(v), parcelas }]);
+    setParcelasSel(1);
   }
 
   async function finalizar() {
@@ -203,7 +208,7 @@ export function PdvTela() {
     const { data, error } = await supabase.rpc("finalizar_venda", {
       _loja_id: filtroLoja,
       _itens: carrinho.map((i) => ({ produto_id: i.id, quantidade: i.quantidade, preco_unit: i.preco, desconto: i.desconto })),
-      _pagamentos: pagamentos.map((p) => ({ forma: p.forma, valor: p.valor, meio_id: p.meio_id })),
+      _pagamentos: pagamentos.map((p) => ({ forma: p.forma, valor: p.valor, meio_id: p.meio_id, parcelas: p.parcelas })),
       _desconto: desc,
       _observacao: null,
     });
@@ -327,6 +332,11 @@ export function PdvTela() {
             <select value={meioSel} onChange={(e) => setMeioSel(e.target.value)} className="h-10 rounded-md border bg-background px-2 text-sm max-w-36" title="Maquininha / bandeira">
               <option value="">Meio…</option>
               {meiosDaForma.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+            </select>
+          )}
+          {formaAtual?.tipo === "credito" && (
+            <select value={parcelasSel} onChange={(e) => setParcelasSel(Number(e.target.value))} className="h-10 rounded-md border bg-background px-2 text-sm" title="Parcelas no cartão de crédito">
+              {OPCOES_PARCELAS.map((n) => <option key={n} value={n}>{n === 1 ? "À vista" : `${n}x`}</option>)}
             </select>
           )}
           <Input value={valorPag} onChange={(e) => setValorPag(e.target.value)} className="h-10" onKeyDown={(e) => e.key === "Enter" && addPagamento()} />

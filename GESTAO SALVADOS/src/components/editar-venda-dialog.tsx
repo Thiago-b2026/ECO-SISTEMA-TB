@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { clienteTemporario, supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { usePermissoes } from "@/lib/permissoes";
-import { FORMA_LABEL } from "@/lib/caixa";
+import { FORMA_LABEL, OPCOES_PARCELAS } from "@/lib/caixa";
 import { fmtDate } from "@/lib/format";
 import { FORMAS } from "@/lib/caixa";
 import { fmtBRL } from "@/lib/format";
@@ -21,8 +21,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 type Forma = (typeof FORMAS)[number]["id"];
 interface FormaCad { id: string; nome: string; tipo: Forma }
 interface MeioCad { id: string; forma_id: string; nome: string; loja_id: string | null }
-interface Linha { formaCad: string; meio: string; valor: string }
-export interface VendaEditavel { id: string; numero: number; loja_id: string; total: number; data_venda: string; venda_pagamentos: { forma: string; valor: number; troco: number; meio_id?: string | null }[] }
+interface Linha { formaCad: string; meio: string; valor: string; parcelas: number }
+export interface VendaEditavel { id: string; numero: number; loja_id: string; total: number; data_venda: string; venda_pagamentos: { forma: string; valor: number; troco: number; meio_id?: string | null; parcelas?: number | null }[] }
 
 const horaSP = (iso: string) => new Intl.DateTimeFormat("pt-BR", { timeZone: SALE_TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 const arred = (n: number) => Math.round(n * 100) / 100;
@@ -53,7 +53,7 @@ export function EditarVendaDialog({ venda, podeEditar, onClose, onFeito }: { ven
       setLinhas(venda.venda_pagamentos.map((p) => {
         const meio = p.meio_id ? ms.find((x) => x.id === p.meio_id) : undefined;
         const fc = (meio && fs.find((x) => x.id === meio.forma_id)) ?? fs.find((x) => x.tipo === p.forma) ?? fs[0];
-        return { formaCad: fc?.id ?? "", meio: meio?.id ?? "", valor: String(Number(p.valor)).replace(".", ",") };
+        return { formaCad: fc?.id ?? "", meio: meio?.id ?? "", valor: String(Number(p.valor)).replace(".", ","), parcelas: Number(p.parcelas ?? 1) };
       }));
     });
   }, [venda.id]);
@@ -68,7 +68,7 @@ export function EditarVendaDialog({ venda, podeEditar, onClose, onFeito }: { ven
   const dados = () => ({
     _venda_id: venda.id,
     _data_venda: saleDateTimePartsToIso(data, hora),
-    _pagamentos: linhas.map((l) => ({ forma: formas.find((f) => f.id === l.formaCad)?.tipo ?? "outro", valor: lerNumero(l.valor), meio_id: l.meio || null })),
+    _pagamentos: linhas.map((l) => { const forma = formas.find((f) => f.id === l.formaCad)?.tipo ?? "outro"; return { forma, valor: lerNumero(l.valor), meio_id: l.meio || null, parcelas: forma === "credito" ? l.parcelas : 1 }; }),
     _motivo: motivo.trim(),
   });
 
@@ -169,13 +169,18 @@ export function EditarVendaDialog({ venda, podeEditar, onClose, onFeito }: { ven
                       {ms.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
                     </select>
                   )}
+                  {fc?.tipo === "credito" && (
+                    <select value={l.parcelas} onChange={(e) => mudar(i, { parcelas: Number(e.target.value) })} className="h-9 rounded-md border bg-background px-2 text-sm" title="Parcelas no cartão de crédito">
+                      {OPCOES_PARCELAS.map((n) => <option key={n} value={n}>{n === 1 ? "À vista" : `${n}x`}</option>)}
+                    </select>
+                  )}
                   <Input value={l.valor} onChange={(e) => mudar(i, { valor: e.target.value })} inputMode="decimal" className="h-9 w-28 text-right" />
                   <Button size="icon" variant="ghost" className="size-9" disabled={linhas.length <= 1} onClick={() => setLinhas((ls) => ls.filter((_, k) => k !== i))} title="Tirar esta forma"><Trash2 className="text-destructive" /></Button>
                 </div>
               );
             })}
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <Button size="sm" variant="outline" onClick={() => setLinhas((ls) => [...ls, { formaCad: formas[0]?.id ?? "", meio: "", valor: String(Math.max(0, arred(total - pago))).replace(".", ",") }])}><Plus /> Outra forma</Button>
+              <Button size="sm" variant="outline" onClick={() => setLinhas((ls) => [...ls, { formaCad: formas[0]?.id ?? "", meio: "", parcelas: 1, valor: String(Math.max(0, arred(total - pago))).replace(".", ",") }])}><Plus /> Outra forma</Button>
               <span className={erroPag ? "font-semibold text-destructive" : "text-muted-foreground"}>
                 Pago {fmtBRL(pago)}{troco > 0 && !erroPag ? ` · troco ${fmtBRL(troco)}` : ""}{erroPag ? ` · ${erroPag}` : ""}
               </span>

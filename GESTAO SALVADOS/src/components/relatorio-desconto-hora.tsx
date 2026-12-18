@@ -1,7 +1,7 @@
 // Relatórios: Vendas por horário e Ranking de desconto por vendedor (vieram do painel antigo).
 import { useState } from "react";
 import { fmtBRL } from "@/lib/format";
-import { horasCompletas, ordenarRanking, type RelExtra } from "@/lib/relatorio-extra";
+import { horasCompletas, ordenarRanking, tabelaPagamentoVendedor, type RelExtra } from "@/lib/relatorio-extra";
 import { Exportar } from "@/components/exportar";
 import { Colunas, Secao } from "@/components/relatorios-extra";
 import { cn } from "@/lib/utils";
@@ -61,6 +61,50 @@ export function RankingDesconto({ extra, subtitulo }: { extra: RelExtra; subtitu
                   <td className="py-1.5 text-right tabular-nums">{pct(Number(x.pct))}</td>
                 </tr>
               ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Secao>
+  );
+}
+
+/** Formas de pagamento por vendedor (crédito parcelado separado do à vista). */
+export function PagamentoPorVendedor({ extra, subtitulo }: { extra: RelExtra; subtitulo: string }) {
+  const { colunas, linhas } = tabelaPagamentoVendedor(extra.pagamento_por_vendedor ?? []);
+  const totalCol = (f: string) => linhas.reduce((s, l) => s + (l.valores[f] ?? 0), 0);
+  return (
+    <Secao titulo="Formas de pagamento por vendedor"
+      acoes={<Exportar titulo="Formas de pagamento por vendedor" subtitulo={subtitulo}
+        colunas={[{ titulo: "Vendedor" }, ...colunas.map((c) => ({ titulo: `${c.nome} (R$)`, numero: true })), { titulo: "Total (R$)", numero: true }]}
+        linhas={() => linhas.map((l) => [l.vendedor, ...colunas.map((c) => l.valores[c.forma] ?? 0), l.total])} />}>
+      {linhas.length === 0 ? <p className="py-4 text-center text-sm text-muted-foreground">Sem vendas no período.</p> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b text-left text-xs text-muted-foreground">
+                <th className="py-1.5 pr-2">Vendedor</th>
+                {colunas.map((c) => <th key={c.forma} className="py-1.5 pr-2 text-right">{c.nome}</th>)}
+                <th className="py-1.5 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {linhas.map((l) => (
+                <tr key={l.vendedor} className="border-b last:border-0">
+                  <td className="py-1.5 pr-2 font-medium">{l.vendedor}</td>
+                  {colunas.map((c) => (
+                    <td key={c.forma} className={cn("py-1.5 pr-2 text-right tabular-nums", !l.valores[c.forma] && "text-muted-foreground", c.forma === "credito_parcelado" && l.valores[c.forma] && "font-semibold")}>
+                      {l.valores[c.forma] ? fmtBRL(l.valores[c.forma]) : "—"}
+                    </td>
+                  ))}
+                  <td className="py-1.5 text-right font-semibold tabular-nums">{fmtBRL(l.total)}</td>
+                </tr>
+              ))}
+              <tr className="border-t font-semibold">
+                <td className="py-1.5 pr-2">Total</td>
+                {colunas.map((c) => <td key={c.forma} className="py-1.5 pr-2 text-right tabular-nums">{fmtBRL(totalCol(c.forma))}</td>)}
+                <td className="py-1.5 text-right tabular-nums">{fmtBRL(linhas.reduce((s, l) => s + l.total, 0))}</td>
+              </tr>
             </tbody>
           </table>
         </div>

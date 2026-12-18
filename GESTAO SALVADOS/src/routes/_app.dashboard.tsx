@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { AlertTriangle, BarChart3, Gauge, Loader2 } from "lucide-react";
+import { AlertTriangle, BarChart3, CalendarDays, Gauge, Loader2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { useLoja } from "@/lib/loja";
@@ -21,6 +22,36 @@ export const Route = createFileRoute("/_app/dashboard")({
 });
 
 interface Rel { faturamento: number; vendas: number; ticket_medio: number; por_dia: { dia: string; valor: number; vendas: number }[] }
+
+const dataBR = (d: string) => fmtDateOnly(d + "T12:00:00");
+
+/** Período anterior de mesmo tamanho, terminando na véspera de "de" (1 dia → "ontem"). */
+export function periodoAnterior(de: string, ate: string): { de: string; ate: string; nome: string } {
+  const d0 = new Date(de + "T12:00:00");
+  const n = Math.round((new Date(ate + "T12:00:00").getTime() - d0.getTime()) / 86400000) + 1;
+  const fim = new Date(d0); fim.setDate(fim.getDate() - 1);
+  const ini = new Date(d0); ini.setDate(ini.getDate() - n);
+  return { de: formatLocalDateInput(ini), ate: formatLocalDateInput(fim), nome: n === 1 ? "o dia anterior" : `os ${n} dias anteriores` };
+}
+
+/** Barras do gráfico: um por dia (até 62 dias) ou por mês, preenchendo com zero os dias sem venda. */
+export function vendasNoGrafico(de: string, ate: string, porDia: { dia: string; valor: number; vendas: number }[]) {
+  const dias: string[] = [];
+  for (let d = new Date(de + "T12:00:00"); formatLocalDateInput(d) <= ate; d.setDate(d.getDate() + 1)) dias.push(formatLocalDateInput(d));
+  const porMes = dias.length > 62;
+  const mapa = new Map<string, { valor: number; vendas: number }>();
+  for (const d of dias) mapa.set(porMes ? d.slice(0, 7) : d, { valor: 0, vendas: 0 });
+  for (const p of porDia) {
+    const k = porMes ? p.dia.slice(0, 7) : p.dia;
+    const x = mapa.get(k);
+    if (x) { x.valor += Number(p.valor); x.vendas += Number(p.vendas); }
+  }
+  const dados = [...mapa].map(([k, x]) => {
+    const nome = porMes ? `${k.slice(5, 7)}/${k.slice(2, 4)}` : dataBR(k).slice(0, 5);
+    return { nome, valor: x.valor, dica: `${porMes ? nome : dataBR(k)}: ${fmtBRL(x.valor)} em ${x.vendas} vendas` };
+  });
+  return { porMes, dados };
+}
 
 const diasAtras = (n: number) => {
   const d = new Date();
@@ -43,27 +74,27 @@ function Resumo() {
   const gestor = role === "admin" || role === "gerente";
   const { filtroLoja, lojas } = useLoja();
   const hoje = formatLocalDateInput();
-  // gráficos do mês atual: do dia 01 até hoje (sem pegar o mês anterior)
-  const iniMes = hoje.slice(0, 8) + "01";
+  // período escolhido no calendário (padrão: o mês atual, do dia 01 até hoje)
+  const [de, setDe] = useState(hoje.slice(0, 8) + "01");
+  const [ate, setAte] = useState(hoje);
+  const ant = periodoAnterior(de, ate);
+  const soHoje = de === hoje && ate === hoje;
   const [hj, setHj] = useState<Rel | null>(null);
   const [ontem, setOntem] = useState<Rel | null>(null);
-  const [quinze, setQuinze] = useState<Rel | null>(null);
   const [top, setTop] = useState<{ descricao: string; receita: number; quantidade: number }[]>([]);
   const [caixas, setCaixas] = useState(0);
   const [estoque, setEstoque] = useState({ un: 0, valor: 0, produtos: 0 });
   const [fin, setFin] = useState({ pagarHoje: 0, vencidos: 0, receber7: 0 });
 
   useEffect(() => {
-    const ont = diasAtras(1);
+    setHj(null);
     Promise.all([
-      supabase.rpc("relatorio_vendas", { _loja_id: filtroLoja, _de: hoje, _ate: hoje }),
-      supabase.rpc("relatorio_vendas", { _loja_id: filtroLoja, _de: ont, _ate: ont }),
-      supabase.rpc("relatorio_vendas", { _loja_id: filtroLoja, _de: iniMes, _ate: hoje }),
-      supabase.rpc("relatorio_abc", { _loja_id: filtroLoja, _de: iniMes, _ate: hoje }),
-    ]).then(([a, b, c, d]) => {
+      supabase.rpc("relatorio_vendas", { _loja_id: filtroLoja, _de: de, _ate: ate }),
+      supabase.rpc("relatorio_vendas", { _loja_id: filtroLoja, _de: ant.de, _ate: ant.ate }),
+      supabase.rpc("relatorio_abc", { _loja_id: filtroLoja, _de: de, _ate: ate }),
+    ]).then(([a, b, d]) => {
       setHj(a.data as Rel);
       setOntem(b.data as Rel);
-      setQuinze(c.data as Rel);
       setTop(((d.data ?? []) as { descricao: string; receita: number; quantidade: number }[]).slice(0, 8));
     });
     let qc = supabase.from("caixas").select("id", { count: "exact", head: true }).eq("status", "aberto");
@@ -86,27 +117,32 @@ function Resumo() {
         });
       });
     }
-  }, [filtroLoja]);
+  }, [filtroLoja, de, ate]);
 
   const variacao = hj && ontem && Number(ontem.faturamento) > 0 ? ((Number(hj.faturamento) - Number(ontem.faturamento)) / Number(ontem.faturamento)) * 100 : null;
-  const diasMes = Array.from({ length: Number(hoje.slice(8, 10)) }, (_, i) => hoje.slice(0, 8) + String(i + 1).padStart(2, "0")).map((d) => {
-    const x = quinze?.por_dia?.find((p) => p.dia === d);
-    return { nome: fmtDateOnly(d + "T12:00:00").slice(0, 5), valor: Number(x?.valor ?? 0), dica: `${fmtDateOnly(d + "T12:00:00")}: ${fmtBRL(Number(x?.valor ?? 0))} em ${x?.vendas ?? 0} vendas` };
-  });
+  const grafico = vendasNoGrafico(de, ate > hoje ? hoje : ate, hj?.por_dia ?? []);
+  const periodo = soHoje ? `hoje, ${dataBR(hoje)}` : de === ate ? dataBR(de) : `${dataBR(de)} a ${dataBR(ate)}`;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm text-muted-foreground">{filtroLoja ? lojas.find((l) => l.id === filtroLoja)?.nome : "Todas as lojas"} · hoje, {fmtDateOnly(hoje + "T12:00:00")}</p>
+          <p className="text-sm text-muted-foreground">{filtroLoja ? lojas.find((l) => l.id === filtroLoja)?.nome : "Todas as lojas"} · {periodo}</p>
+        </div>
+        <div className="flex items-center gap-1">
+          <CalendarDays className="size-4 text-muted-foreground" />
+          <Input type="date" value={de} max={ate} onChange={(e) => e.target.value && setDe(e.target.value)} className="h-8 w-36 text-xs" aria-label="De" />
+          <span className="text-xs text-muted-foreground">até</span>
+          <Input type="date" value={ate} min={de} onChange={(e) => e.target.value && setAte(e.target.value)} className="h-8 w-36 text-xs" aria-label="Até" />
         </div>
       </div>
 
       {!hj ? <Loader2 className="animate-spin text-muted-foreground" /> : (
         <>
           <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-            <Kpi titulo="Vendas hoje" valor={fmtBRL(Number(hj.faturamento))} sub={variacao == null ? "sem vendas ontem para comparar" : `${variacao >= 0 ? "+" : ""}${variacao.toFixed(1)}% vs ontem`} />
-            <Kpi titulo="Nº de vendas hoje" valor={String(hj.vendas)} sub={`ticket ${fmtBRL(Number(hj.ticket_medio))}`} />
+            <Kpi titulo={soHoje ? "Vendas hoje" : "Vendas no período"} valor={fmtBRL(Number(hj.faturamento))}
+              sub={variacao == null ? `sem vendas ${ant.nome} para comparar` : `${variacao >= 0 ? "+" : ""}${variacao.toFixed(1)}% vs ${ant.nome}`} />
+            <Kpi titulo={soHoje ? "Nº de vendas hoje" : "Nº de vendas"} valor={String(hj.vendas)} sub={`ticket ${fmtBRL(Number(hj.ticket_medio))}`} />
             <Kpi titulo="Caixas abertos agora" valor={String(caixas)} />
             <Kpi titulo="Estoque" valor={fmtBRL(estoque.valor)} sub={`${estoque.un} unidades · ${estoque.produtos} produtos`} />
           </div>
@@ -118,8 +154,8 @@ function Resumo() {
             </div>
           )}
           <div className="grid gap-3 lg:grid-cols-2">
-            <Barras titulo={`Vendas neste mês (01 a ${fmtDateOnly(hoje + "T12:00:00").slice(0, 5)}) · ${fmtBRL(Number(quinze?.faturamento ?? 0))} em ${quinze?.vendas ?? 0} vendas`} dados={diasMes} />
-            <Barras titulo="Mais vendidos neste mês" dados={top.map((t) => ({ nome: t.descricao, valor: Number(t.receita), dica: `${t.descricao}: ${fmtBRL(Number(t.receita))} · ${Number(t.quantidade)} un.` }))} />
+            <Barras titulo={`Vendas ${grafico.porMes ? "por mês" : "por dia"} · ${fmtBRL(Number(hj.faturamento))} em ${hj.vendas} vendas`} dados={grafico.dados} />
+            <Barras titulo="Mais vendidos no período" dados={top.map((t) => ({ nome: t.descricao, valor: Number(t.receita), dica: `${t.descricao}: ${fmtBRL(Number(t.receita))} · ${Number(t.quantidade)} un.` }))} />
           </div>
           {fin.vencidos > 0 && gestor && (
             <Card className="p-3 flex items-center gap-2 text-sm border-destructive/40">

@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { useLoja } from "@/lib/loja";
 import { fetchAllRows } from "@/lib/fetch-all";
-import { FORMAS } from "@/lib/caixa";
+import { FORMAS, OPCOES_PARCELAS } from "@/lib/caixa";
 import { fmtBRL } from "@/lib/format";
 import { lerNumero } from "@/lib/precificacao";
 import { formatLocalDateInput, inicioRetroativa, saleDateTimePartsToIso } from "@/lib/sale-datetime";
@@ -21,7 +21,7 @@ import { PedirAutorizacaoDialog, lerAutorizacao, type PedidoAut } from "@/compon
 
 interface ProdutoVenda { id: string; sku: string; titulo: string; codigo_barras: string | null; preco_venda: number; estoque_atual: number }
 interface Linha { produto: ProdutoVenda; qtd: string; preco: string }
-interface Pagamento { forma: (typeof FORMAS)[number]["id"]; valor: string }
+interface Pagamento { forma: (typeof FORMAS)[number]["id"]; valor: string; parcelas?: number }
 
 export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => void; onFeito: () => void }) {
   const { profile } = useAuth();
@@ -118,7 +118,7 @@ export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => voi
       _loja_id: lojaId,
       _data_venda: quando,
       _itens: linhas.map((l) => ({ produto_id: l.produto.id, quantidade: lerNumero(l.qtd), preco_unit: lerNumero(l.preco), desconto: 0 })),
-      _pagamentos: pagamentos.filter((p) => (lerNumero(p.valor) ?? 0) > 0).map((p) => ({ forma: p.forma, valor: lerNumero(p.valor) })),
+      _pagamentos: pagamentos.filter((p) => (lerNumero(p.valor) ?? 0) > 0).map((p) => ({ forma: p.forma, valor: lerNumero(p.valor), parcelas: p.forma === "credito" ? p.parcelas ?? 1 : 1 })),
       _desconto: desc,
       _motivo: motivo.trim(),
       _vendedor_nome: vendedor.trim() || null,
@@ -196,6 +196,11 @@ export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => voi
                   <select value={p.forma} onChange={(e) => setPagamentos((xs) => xs.map((x, j) => (j === i ? { ...x, forma: e.target.value as Pagamento["forma"] } : x)))} className="h-9 rounded-md border bg-background px-2 text-sm">
                     {FORMAS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
                   </select>
+                  {p.forma === "credito" && (
+                    <select value={p.parcelas ?? 1} onChange={(e) => setPagamentos((xs) => xs.map((x, j) => (j === i ? { ...x, parcelas: Number(e.target.value) } : x)))} className="h-9 rounded-md border bg-background px-2 text-sm" title="Parcelas no cartão de crédito">
+                      {OPCOES_PARCELAS.map((n) => <option key={n} value={n}>{n === 1 ? "À vista" : `${n}x`}</option>)}
+                    </select>
+                  )}
                   <Input value={p.valor} inputMode="decimal" placeholder={i === 0 && !p.valor ? String(total || "") : "valor"} onChange={(e) => setPagamentos((xs) => xs.map((x, j) => (j === i ? { ...x, valor: e.target.value } : x)))} onFocus={() => { if (!p.valor && falta > 0) setPagamentos((xs) => xs.map((x, j) => (j === i ? { ...x, valor: String(falta) } : x))); }} />
                   {pagamentos.length > 1 && <button type="button" onClick={() => setPagamentos((xs) => xs.filter((_, j) => j !== i))}><Trash2 className="size-4 text-destructive" /></button>}
                 </div>
