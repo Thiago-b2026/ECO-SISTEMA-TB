@@ -1,28 +1,46 @@
 // Cadastro de produtos em lote por planilha (tela Produtos → Cadastro).
-// O modelo tem as mesmas informações do "Produto avulso": nome, preço, quantidade, código de barras, grade, custo e categoria.
-import { colunaParaIndice, lerNumero } from "@/lib/precificacao";
+// O modelo é o mesmo da planilha de lote (Pallet, Qtd, Condição, Descrição, Valor Unit…), mais o código de barras no fim.
+import { colunaParaIndice, custoPercentual, lerNumero } from "@/lib/precificacao";
 import { acharDuplicado, normalizarNome, unificarLinhas, type Comparavel } from "@/lib/duplicados";
 import type { Linha } from "@/lib/planilha";
 
-/** Colunas do modelo, na ordem. `chaves` = jeitos aceitos de escrever o título da coluna. */
+/**
+ * Informações que o cadastro usa e em que coluna (letra) ficam na planilha modelo.
+ * O modelo é o mesmo da planilha de lote (Baixar/Exportar do lote e do PrecificaLote), com o código de barras a mais no fim.
+ * `chaves` = jeitos aceitos de escrever o título da coluna.
+ */
 export const COLUNAS_MODELO = [
-  { campo: "titulo", letra: "A", rotulo: "Nome do produto", titulo: "Nome do produto *", largura: 50, chaves: ["nome do produto", "nome", "produto", "descricao", "titulo"] },
-  { campo: "preco", letra: "B", rotulo: "Preço de venda", titulo: "Preço de venda (R$) *", largura: 18, chaves: ["preco de venda r", "preco de venda", "preco", "valor", "preco venda"] },
-  { campo: "quantidade", letra: "C", rotulo: "Quantidade", titulo: "Quantidade", largura: 12, chaves: ["quantidade", "qtd", "qtde", "estoque"] },
-  { campo: "codigo_barras", letra: "D", rotulo: "Cód. barras (EAN)", titulo: "Código de barras", largura: 20, chaves: ["codigo de barras", "codigo barras", "ean", "gtin", "cod barras"] },
-  { campo: "grade", letra: "E", rotulo: "Grade", titulo: "Grade (A, B, C ou D)", largura: 18, chaves: ["grade a b c ou d", "grade", "condicao"] },
-  { campo: "custo", letra: "F", rotulo: "Custo", titulo: "Custo (R$)", largura: 12, chaves: ["custo r", "custo", "custo unitario"] },
-  { campo: "categoria", letra: "G", rotulo: "Categoria", titulo: "Categoria", largura: 24, chaves: ["categoria"] },
+  { campo: "titulo", letra: "D", rotulo: "Nome do produto", titulo: "Descrição do Item", obrigatorio: true, chaves: ["nome do produto", "nome", "produto", "descricao", "titulo"] },
+  { campo: "preco", letra: "E", rotulo: "Preço de venda", titulo: "Valor Unit", obrigatorio: true, chaves: ["preco de venda r", "preco de venda", "preco", "valor", "preco venda"] },
+  { campo: "quantidade", letra: "B", rotulo: "Quantidade", titulo: "Qtd", obrigatorio: false, chaves: ["quantidade", "qtd", "qtde", "estoque"] },
+  { campo: "codigo_barras", letra: "K", rotulo: "Cód. barras (EAN)", titulo: "Código de Barras", obrigatorio: false, chaves: ["codigo de barras", "codigo barras", "ean", "gtin", "cod barras"] },
+  { campo: "grade", letra: "C", rotulo: "Grade", titulo: "Condição\n(Grade)", obrigatorio: false, chaves: ["grade a b c ou d", "grade", "condicao"] },
+  { campo: "custo", letra: "G", rotulo: "Custo", titulo: "Custo Unit", obrigatorio: false, chaves: ["custo r", "custo", "custo unitario"] },
+  { campo: "categoria", letra: "H", rotulo: "Categoria", titulo: "Categoria", obrigatorio: false, chaves: ["categoria"] },
+  { campo: "link", letra: "I", rotulo: "Link do anúncio", titulo: "Link do Anúncio Encontrado", obrigatorio: false, chaves: ["link do anuncio encontrado", "link do anuncio", "link"] },
 ] as const;
+
+/** Títulos da planilha de lote, na ordem (A até J). É o modelo usado para exportar, importar e baixar. */
+export const CABECALHO_LOTE = ["Pallet", "Qtd", "Condição\n(Grade)", "Descrição do Item", "Valor Unit", "Valor Total", "Custo Unit", "Categoria", "Link do Anúncio Encontrado", "Codigo"];
+
+/** Planilha no modelo do lote? Devolve em que linha (1, 2, 3…) começam os produtos, ou null. */
+export function linhaModeloLote(linhas: Linha[]): number | null {
+  const modelo = CABECALHO_LOTE.map(titulo);
+  for (let r = 0; r < Math.min(linhas.length, 15); r++) {
+    const cab = (linhas[r] ?? []).map(titulo);
+    if (modelo.every((t, i) => cab[i] === t)) return r + 2;
+  }
+  return null;
+}
 
 export type Campo = (typeof COLUNAS_MODELO)[number]["campo"];
 
 /** Em que coluna (letra) está cada informação e em que linha começam os produtos — igual à importação do lote. */
 export interface MapaColunas { colunas: Record<Campo, string>; linhaInicial: number }
-/** Padrão = planilha modelo do sistema (A nome, B preço, C quantidade, D código de barras, E grade, F custo, G categoria). */
+/** Padrão = planilha modelo do sistema (a mesma do lote: títulos na linha 7, produtos a partir da 8). */
 export const MAPA_PADRAO: MapaColunas = {
   colunas: Object.fromEntries(COLUNAS_MODELO.map((c) => [c.campo, c.letra])) as Record<Campo, string>,
-  linhaInicial: 2,
+  linhaInicial: 8,
 };
 
 /** Converte as letras em índices. Nome e preço são obrigatórios; o resto pode ficar em branco. */
@@ -48,6 +66,7 @@ export interface LinhaImportada {
   grade: string;
   custo: number | null;
   categoria: string | null;
+  link: string | null;
   erro: string | null;
 }
 
@@ -63,25 +82,42 @@ export interface ItemPrevia extends LinhaImportada {
 
 const titulo = (v: unknown) => normalizarNome(String(v ?? "")).replace(/\s+/g, " ").trim();
 
-/** Acha a linha de títulos e o índice de cada coluna. Sem título reconhecido, usa a ordem do modelo. */
-export function mapearColunas(linhas: Linha[]): { inicio: number; indice: Record<Campo, number> } {
-  for (let r = 0; r < Math.min(linhas.length, 10); r++) {
-    const cab = (linhas[r] ?? []).map(titulo);
+/** Acha a linha de títulos e o índice de cada coluna; null se não reconhecer (precisa pelo menos de nome e preço). */
+function acharTitulos(linhas: Linha[]): { inicio: number; indice: Record<Campo, number> } | null {
+  for (let r = 0; r < Math.min(linhas.length, 15); r++) {
+    const cab = Array.from(linhas[r] ?? [], titulo);
     const indice = {} as Record<Campo, number>;
     for (const c of COLUNAS_MODELO) {
       indice[c.campo] = cab.findIndex((h) => (c.chaves as readonly string[]).some((k) => h === k || (k.length > 4 && h.startsWith(k))));
     }
     if (indice.titulo >= 0 && indice.preco >= 0) return { inicio: r + 1, indice };
   }
-  const indice = Object.fromEntries(COLUNAS_MODELO.map((c, i) => [c.campo, i])) as Record<Campo, number>;
-  return { inicio: 0, indice };
+  return null;
+}
+
+/** Igual a acharTitulos, mas sem título reconhecido usa as colunas do modelo. */
+export function mapearColunas(linhas: Linha[]): { inicio: number; indice: Record<Campo, number> } {
+  return acharTitulos(linhas) ?? indicesDoMapa(MAPA_PADRAO);
+}
+
+const letraDaColuna = (i: number): string => (i < 0 ? "" : i < 26 ? String.fromCharCode(65 + i) : letraDaColuna(Math.floor(i / 26) - 1) + String.fromCharCode(65 + (i % 26)));
+
+/** Reconhece a planilha pelos títulos e devolve as letras e a primeira linha para preencher a tela; null se não reconhecer. */
+export function reconhecerPlanilha(linhas: Linha[]): MapaColunas | null {
+  const m = acharTitulos(linhas);
+  if (!m) return null;
+  return {
+    colunas: Object.fromEntries(COLUNAS_MODELO.map((c) => [c.campo, letraDaColuna(m.indice[c.campo])])) as Record<Campo, string>,
+    linhaInicial: m.inicio + 1,
+  };
 }
 
 /**
  * Lê as linhas da planilha. Com `mapa`, usa as letras das colunas e a primeira linha informadas (como no lote);
  * sem `mapa`, acha os títulos do modelo sozinho. Linha em branco é ignorada; linha sem nome ou preço vira erro.
+ * Custo vazio ou zero na planilha = sem custo; com `percCusto`, vira essa % do preço de venda.
  */
-export function lerLinhasProdutos(linhas: Linha[], mapa?: MapaColunas): LinhaImportada[] {
+export function lerLinhasProdutos(linhas: Linha[], mapa?: MapaColunas, percCusto?: number | null): LinhaImportada[] {
   const { inicio, indice } = mapa ? indicesDoMapa(mapa) : mapearColunas(linhas);
   const val = (l: Linha, c: Campo) => (indice[c] >= 0 ? l[indice[c]] : null);
   const out: LinhaImportada[] = [];
@@ -93,13 +129,15 @@ export function lerLinhasProdutos(linhas: Linha[], mapa?: MapaColunas): LinhaImp
     const qtdTxt = String(val(l, "quantidade") ?? "").trim();
     const qtd = qtdTxt ? lerNumero(qtdTxt) : 0;
     const custoTxt = String(val(l, "custo") ?? "").trim();
-    const custo = custoTxt ? lerNumero(custoTxt) : null;
+    const custoLido = custoTxt ? lerNumero(custoTxt) : null;
+    const custo = custoLido || (percCusto ? custoPercentual(preco, percCusto) : null);
+    const link = String(val(l, "link") ?? "").trim();
     const grade = String(val(l, "grade") ?? "").trim().toUpperCase().slice(0, 3) || "A";
     let erro: string | null = null;
     if (!nome) erro = "sem nome";
     else if (preco == null || preco < 0) erro = "preço vazio ou inválido";
     else if (qtd == null || qtd < 0) erro = "quantidade inválida";
-    else if (custoTxt && (custo == null || custo < 0)) erro = "custo inválido";
+    else if (custoTxt && (custoLido == null || custoLido < 0)) erro = "custo inválido";
     out.push({
       linha: r + 1,
       titulo: nome,
@@ -109,6 +147,7 @@ export function lerLinhasProdutos(linhas: Linha[], mapa?: MapaColunas): LinhaImp
       grade,
       custo,
       categoria: String(val(l, "categoria") ?? "").trim() || null,
+      link: /^https?:\/\//i.test(link) ? link : null,
       erro,
     });
   }
@@ -140,38 +179,49 @@ export function montarPrevia(linhas: LinhaImportada[], existentes: Existente[]):
 export async function baixarModeloProdutos() {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Produtos");
-  ws.columns = COLUNAS_MODELO.map((c) => ({ header: c.titulo, key: c.campo, width: c.largura }));
-  const cab = ws.getRow(1);
-  cab.height = 22;
-  cab.eachCell((cel, n) => {
-    const obrig = COLUNAS_MODELO[n - 1].titulo.endsWith("*");
-    cel.font = { bold: true, color: { argb: obrig ? "FF000000" : "FF333333" } };
-    cel.fill = { type: "pattern", pattern: "solid", fgColor: { argb: obrig ? "FFF7AC03" : "FFFFE7A8" } };
-    cel.alignment = { vertical: "middle" };
+  const ws = wb.addWorksheet("Planilha1");
+  ws.mergeCells("A2:B2");
+  ws.mergeCells("C2:I4");
+  ws.getCell("C2").value = "CADASTRO DE PRODUTOS";
+  ws.getCell("C2").font = { bold: true, size: 18 };
+  ws.getCell("C2").alignment = { vertical: "middle", horizontal: "center" };
+  const cab = ws.getRow(7);
+  const obrigatorios = new Set<string>(COLUNAS_MODELO.filter((c) => c.obrigatorio).map((c) => c.titulo));
+  [...CABECALHO_LOTE, "Código de Barras"].forEach((t, k) => {
+    const cel = cab.getCell(k + 1);
+    cel.value = t;
+    cel.font = { bold: true };
+    cel.fill = { type: "pattern", pattern: "solid", fgColor: { argb: obrigatorios.has(t) ? "FFF7AC03" : "FFFFE7A8" } };
+    cel.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
     cel.border = { bottom: { style: "thin" } };
   });
-  ws.views = [{ state: "frozen", ySplit: 1 }];
-  for (const col of ["B", "F"]) ws.getColumn(col).numFmt = "#,##0.00";
+  cab.height = 30;
+  [11, 7, 10, 60, 12, 13, 12, 22, 50, 10, 20].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+  ws.views = [{ state: "frozen", ySplit: 7 }];
+  for (const col of ["E", "F", "G"]) ws.getColumn(col).numFmt = "#,##0.00";
+  ws.getColumn("K").numFmt = "0"; // código de barras inteiro, sem virar 7,89E+12
 
   const ins = wb.addWorksheet("Como preencher");
-  ins.columns = [{ width: 10 }, { width: 26 }, { width: 90 }];
+  ins.columns = [{ width: 10 }, { width: 28 }, { width: 90 }];
   const linhas: [string, string, string][] = [
     ["Como preencher", "", ""],
-    ["", "", "Preencha a aba \"Produtos\": um produto por linha, a partir da linha 2. Na tela de importação, as letras das colunas já vêm assim."],
+    ["", "", "Preencha a aba \"Planilha1\": um produto por linha, a partir da linha 8. É o mesmo modelo da planilha de lote; o sistema reconhece as colunas sozinho."],
     ["Coluna", "Informação", "Como preencher"],
-    ["A", "Nome do produto *", "Obrigatório. Ex.: Liquidificador Mondial Turbo 550W 220V"],
-    ["B", "Preço de venda (R$) *", "Obrigatório. Ex.: 89,90"],
-    ["C", "Quantidade", "Estoque inicial. Vazio = 0 (cadastra sem estoque)."],
-    ["D", "Código de barras", "Opcional. Só números (EAN)."],
-    ["E", "Grade (A, B, C ou D)", "Opcional. Vazio = A."],
-    ["F", "Custo (R$)", "Opcional. Custo unitário."],
-    ["G", "Categoria", "Opcional."],
+    ["A", "Pallet", "Não é usado no cadastro (só na importação de lote)."],
+    ["B", "Qtd", "Estoque inicial. Vazio = 0 (cadastra sem estoque)."],
+    ["C", "Condição (Grade)", "A, B, C ou D. Vazio = A."],
+    ["D", "Descrição do Item *", "Obrigatório: nome do produto. Ex.: Liquidificador Mondial Turbo 550W 220V"],
+    ["E", "Valor Unit *", "Obrigatório: preço de venda. Ex.: 89,90"],
+    ["F", "Valor Total", "Não precisa preencher."],
+    ["G", "Custo Unit", "Opcional. Vazio ou zero: usa a % de custo informada na tela de importação."],
+    ["H", "Categoria", "Opcional."],
+    ["I", "Link do Anúncio Encontrado", "Opcional. Fica guardado no cadastro do produto."],
+    ["J", "Codigo", "Não é usado no cadastro: o sistema gera o SKU."],
+    ["K", "Código de Barras", "Opcional. Só números (EAN)."],
     ["", "", ""],
-    ["", "Outra planilha", "Pode usar uma planilha sua: na tela de importação, troque a letra de cada coluna e a primeira linha com produto."],
+    ["", "Outra planilha", "Pode usar uma planilha sua: se o sistema não reconhecer os títulos, troque a letra de cada coluna e a primeira linha com produto."],
     ["", "Repetidos", "O mesmo produto em duas linhas (mesmo nome ou código de barras, mesma grade) entra uma vez só, com a quantidade somada."],
     ["", "Já cadastrado", "Produto que já existe na loja não é duplicado: a quantidade pode ser somada no estoque dele (você escolhe na prévia)."],
-    ["", "Exemplo", "Liquidificador Mondial Turbo 550W 220V | 89,90 | 3 | 7899882312345 | A | 45,00 | Eletroportáteis"],
   ];
   linhas.forEach(([x, y, z], i) => {
     const r = ins.getRow(i + 1);

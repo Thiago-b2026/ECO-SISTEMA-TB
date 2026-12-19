@@ -371,7 +371,7 @@ function DetalheLote() {
       {/* Configuração do lote */}
       <Card className="p-4 space-y-3">
         <button className="flex w-full items-center justify-between text-sm font-medium" onClick={() => setMostrarConfig((v) => !v)}>
-          Parâmetros do lote: desconto {lote.perc_desconto}% · custo {lote.rateio === "percentual" ? `${lote.perc_custo}%` : "pelo valor pago"} · similaridade {lote.similaridade_min}%
+          Parâmetros do lote: desconto {lote.perc_desconto}% · custo {lote.rateio === "percentual" ? `${lote.perc_custo}%` : "pelo valor pago"} · similaridade {lote.similaridade_min}%{lote.tipo === "planilha" ? ` · busca: ${lote.ordem_busca === "link" ? "link primeiro" : "nome primeiro"}` : ""}
           {mostrarConfig ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
         </button>
         {mostrarConfig && (
@@ -388,6 +388,15 @@ function DetalheLote() {
                   <option value="valor_pago">Valor pago no lote</option>
                 </select>
               </div>
+              {lote.tipo === "planilha" && (
+                <div>
+                  <Label className="text-xs">Robô busca primeiro por</Label>
+                  <select value={lote.ordem_busca ?? "nome"} onChange={(e) => salvarLote({ ordem_busca: e.target.value as Lote["ordem_busca"] })} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
+                    <option value="nome">Nome, depois link</option>
+                    <option value="link">Link, depois nome</option>
+                  </select>
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={reaplicarPrecos}><RotateCcw /> Reaplicar preços e custo %</Button>

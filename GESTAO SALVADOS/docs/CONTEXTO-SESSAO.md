@@ -644,3 +644,12 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - Quem responde o pedido da Eldorado: Elmorane ou admin. Quem confirma o recebimento no Monte Sinai: Elmorane, Eder ou admin (vendedor não).
 - **Importação do lote 668/1346 do PrecificaLote: parada.** O site proíbe leitura automática (403) e o Baixar/Exportar dá erro 500 no servidor deles.
   Aguardando a planilha (o usuário está resolvendo). Combinado: loja Eldorado, só os que faltam, custo 35%, mostrar a lista antes de gravar; estoque ele ajusta depois.
+
+## Sessão 19/12/2026 (cont.) — Um modelo só de planilha (o do lote / PrecificaLote)
+- **Modelo único:** títulos na linha 7, produtos na 8: Pallet, Qtd, Condição, Descrição do Item, Valor Unit, Valor Total, Custo Unit, Categoria, Link, Codigo
+  (`CABECALHO_LOTE` em `src/lib/importar-produtos.ts`), usado no Baixar/Exportar do lote, nas duas importações e na planilha modelo do cadastro (+ K Código de Barras).
+- **Reconhecimento automático** pelos títulos: lote (`linhaModeloLote`) e cadastro (`reconhecerPlanilha`, que aceita também o modelo antigo). Outras planilhas: letras à mão.
+- **Robô: nome ou link primeiro** (`lotes.ordem_busca`, migration 0061 APLICADA); o segundo caminho só entra se o primeiro não bater. `lote_itens.link_planilha` e
+  `codigo_planilha` guardam o que veio. Achado pelo link sem preço = "similar" (conferir). Custo do lote = % do lote sobre o Valor Unit (coluna Custo Unit ignorada).
+- **Cadastro:** grava o link; custo zerado usa a % da tela (35 sugerido no modelo do lote). Não busca no ML.
+- Testado com `LOTE OUTUBRO ABERTURA PALETES.xlsx` (1.575 itens, 2.927 un., 0 erros), sem gravar. **Falta:** testar a busca pelo link com o ML de verdade (lote pequeno).

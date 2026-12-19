@@ -1,6 +1,7 @@
 // Ações do menu ⋮ da lista de lotes (como no PrecificaLote): Editar cadastro, Ajustar custos e Baixar/Exportar.
 import { useState } from "react";
 import { Loader2, Save } from "lucide-react";
+import { CABECALHO_LOTE } from "@/lib/importar-produtos";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { fetchAllRows } from "@/lib/fetch-all";
@@ -177,9 +178,8 @@ export async function exportarLote(lote: LoteResumo, verCusto: boolean) {
   ws.getCell("F6").value = { formula: `SUBTOTAL(9,F${ini}:F${fim + 100})`, result: Math.round(totalValor * 100) / 100 };
   ws.getCell("F6").numFmt = dinheiro;
   ["B6", "F6"].forEach((c) => (ws.getCell(c).font = negrito));
-  const cab = ["Pallet", "Qtd", "Condição\n(Grade)", "Descrição do Item", "Valor Unit", "Valor Total", "Custo Unit", "Categoria", "Link do Anúncio Encontrado", "Codigo"];
   const linhaCab = ws.getRow(7);
-  cab.forEach((t, k) => {
+  CABECALHO_LOTE.forEach((t, k) => {
     const c = linhaCab.getCell(k + 1);
     c.value = t;
     c.font = negrito;

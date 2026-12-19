@@ -76,7 +76,7 @@ export function EditarItemDialog({ item, lote, pallets, itens = [], cfg, onClose
       }).eq("id", item.id);
       if (e1) throw new Error(e1.message);
       const { buscar } = criarBuscador(aba);
-      const patch = await buscarItem({ termo, titulo: termo, codigo_barras: codigo, valor_planilha: item.valor_planilha }, lote, cfg, buscar);
+      const patch = await buscarItem({ termo, titulo: termo, codigo_barras: codigo, valor_planilha: item.valor_planilha, link_planilha: item.link_planilha }, lote, cfg, buscar);
       const { error: e2 } = await supabase.from("lote_itens").update(limpar(patch)).eq("id", item.id);
       if (e2) throw new Error(e2.message);
       const st = String(patch.status) as keyof typeof STATUS_ITEM_LABEL;

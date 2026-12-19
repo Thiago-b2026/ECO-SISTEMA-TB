@@ -8,7 +8,8 @@ import { linhaNaoEhProduto, modeloParaJuntar } from "@/lib/similaridade";
 import { unificarLinhas } from "@/lib/duplicados";
 import { codigoPallet } from "@/lib/lotes";
 import { colunaParaIndice, custoPercentual, lerNumero } from "@/lib/precificacao";
-import type { LoteTipo } from "@/lib/lotes";
+import type { LoteTipo, OrdemBusca } from "@/lib/lotes";
+import { linhaModeloLote } from "@/lib/importar-produtos";
 import { useLoja } from "@/lib/loja";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,34 @@ export function NovoLoteDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const [colCategoria, setColCategoria] = useState("L");
   const [colSub, setColSub] = useState("M");
   const [colPallet, setColPallet] = useState("");
+  const [colLink, setColLink] = useState("");
+  const [colCodigo, setColCodigo] = useState("");
   const [linhaInicial, setLinhaInicial] = useState("2");
+  const [ordem, setOrdem] = useState<OrdemBusca>("nome");
+  const [reconhecida, setReconhecida] = useState(false);
+
+  /** Planilha no modelo do lote (a do Baixar/Exportar e do PrecificaLote): preenche as letras sozinho. */
+  async function escolherArquivo(f: File | null) {
+    setArquivo(f);
+    if (!f) return;
+    try {
+      const inicio = linhaModeloLote(await lerPlanilha(f));
+      if (inicio) {
+        setColPallet("A"); setColQtd("B"); setColGrade("C"); setColProduto("D"); setColValor("E");
+        setColCategoria("H"); setColLink("I"); setColCodigo("J"); setColSub(""); setColEan("");
+        setLinhaInicial(String(inicio));
+      } else if (reconhecida) {
+        // a anterior era do modelo do lote e esta não é: volta ao padrão do Mercado Livre
+        setColPallet(""); setColQtd("E"); setColGrade("F"); setColProduto("H"); setColValor("J");
+        setColCategoria("L"); setColLink(""); setColCodigo(""); setColSub("M"); setColEan("");
+        setLinhaInicial("2");
+      }
+      setReconhecida(!!inicio);
+    } catch (e) {
+      setReconhecida(false);
+      toast.error((e as Error).message);
+    }
+  }
   const [salvando, setSalvando] = useState(false);
 
   async function criar(e: React.FormEvent) {
@@ -68,7 +96,9 @@ export function NovoLoteDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       const iCat = colCategoria.trim() ? colunaParaIndice(colCategoria) : -2;
       const iSub = colSub.trim() ? colunaParaIndice(colSub) : -2;
       const iPallet = colPallet.trim() ? colunaParaIndice(colPallet) : -2;
-      if (iProd < 0 || [iValor, iQtd, iEan, iGrade, iCat, iSub, iPallet].includes(-1)) return toast.error("Use letras de coluna (ex.: A, D, AB).");
+      const iLink = colLink.trim() ? colunaParaIndice(colLink) : -2;
+      const iCodigo = colCodigo.trim() ? colunaParaIndice(colCodigo) : -2;
+      if (iProd < 0 || [iValor, iQtd, iEan, iGrade, iCat, iSub, iPallet, iLink, iCodigo].includes(-1)) return toast.error("Use letras de coluna (ex.: A, D, AB).");
       try {
         const linhas = await lerPlanilha(arquivo);
         const inicio = Math.max(1, Number(linhaInicial) || 1) - 1;
@@ -85,7 +115,10 @@ export function NovoLoteDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           const categoria = iCat >= 0 ? String(l[iCat] ?? "").trim() || null : null;
           const subcategoria = iSub >= 0 ? String(l[iSub] ?? "").trim() || null : null;
           const pallet = iPallet >= 0 ? codigoPallet(String(l[iPallet] ?? "")) || null : null;
-          return [{ termo: nomeProd, titulo: nomeProd, valor_planilha: valor, quantidade: qtd, codigo_barras: ean, grade, categoria, subcategoria, _pallet: pallet }];
+          const link = iLink >= 0 ? String(l[iLink] ?? "").trim() : "";
+          const link_planilha = /^https?:\/\//i.test(link) ? link : null;
+          const codigo_planilha = iCodigo >= 0 ? String(l[iCodigo] ?? "").trim() || null : null;
+          return [{ link_planilha, codigo_planilha, termo: nomeProd, titulo: nomeProd, valor_planilha: valor, quantidade: qtd, codigo_barras: ean, grade, categoria, subcategoria, _pallet: pallet }];
         });
         // produto repetido na planilha (mesmo nome, código de barras ou código do modelo, mesma grade) vira um item só, com a quantidade somada
         const unif = unificarLinhas(linhasItens as { titulo: string; codigo_barras: string | null; grade: string; quantidade: number; valor_planilha: number | null; _pallet: string | null }[], modeloParaJuntar);
@@ -113,6 +146,7 @@ export function NovoLoteDialog({ open, onOpenChange }: { open: boolean; onOpenCh
         perc_desconto: desconto,
         valor_pago: pago,
         similaridade_min: similaridade,
+        ordem_busca: ordem,
         arquivo_nome: arquivo?.name ?? null,
       })
       .select("id")
@@ -208,9 +242,11 @@ export function NovoLoteDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             <div className="space-y-3 rounded-lg border p-3">
               <div>
                 <Label htmlFor="arq">Planilha (.xlsx ou .csv)</Label>
-                <Input id="arq" type="file" accept=".xlsx,.csv" onChange={(e) => setArquivo(e.target.files?.[0] ?? null)} />
+                <Input id="arq" type="file" accept=".xlsx,.csv" onChange={(e) => void escolherArquivo(e.target.files?.[0] ?? null)} />
               </div>
-              <p className="text-xs text-muted-foreground">Colunas já preenchidas no padrão da planilha de lote do Mercado Livre. Deixe em branco o que a sua planilha não tiver.</p>
+              {reconhecida
+                ? <p className="text-xs font-semibold text-success">✅ Planilha reconhecida (modelo de lote): colunas preenchidas sozinhas.</p>
+                : <p className="text-xs text-muted-foreground">Colunas já preenchidas no padrão da planilha de lote do Mercado Livre. Deixe em branco o que a sua planilha não tiver.</p>}
               <div className="grid grid-cols-3 gap-2">
                 <Campo label="Produto" value={colProduto} onChange={setColProduto} />
                 <Campo label="Valor unit." value={colValor} onChange={setColValor} />
@@ -220,8 +256,19 @@ export function NovoLoteDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                 <Campo label="Subcategoria" value={colSub} onChange={setColSub} placeholder="opcional" />
                 <Campo label="Cód. barras (EAN)" value={colEan} onChange={setColEan} placeholder="opcional" />
                 <Campo label="Pallet" value={colPallet} onChange={setColPallet} placeholder="opcional" />
+                <Campo label="Link do anúncio" value={colLink} onChange={setColLink} placeholder="opcional" />
+                <Campo label="Código" value={colCodigo} onChange={setColCodigo} placeholder="opcional" />
+                <Campo label="Primeira linha" value={linhaInicial} onChange={setLinhaInicial} />
               </div>
-              <Campo label="Primeira linha com produto" value={linhaInicial} onChange={setLinhaInicial} />
+              {colLink.trim() !== "" && (
+                <div>
+                  <Label htmlFor="ordem" className="text-xs">Robô busca primeiro por</Label>
+                  <select id="ordem" value={ordem} onChange={(e) => setOrdem(e.target.value as OrdemBusca)} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
+                    <option value="nome">Nome do produto; se não bater, usa o link</option>
+                    <option value="link">Link do anúncio; se não bater, usa o nome</option>
+                  </select>
+                </div>
+              )}
             </div>
           )}
 

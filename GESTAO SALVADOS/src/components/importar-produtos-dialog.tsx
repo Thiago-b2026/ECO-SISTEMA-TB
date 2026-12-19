@@ -7,11 +7,12 @@ import { supabase } from "@/lib/supabase";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { lerPlanilha } from "@/lib/planilha";
 import {
-  COLUNAS_MODELO, MAPA_PADRAO, baixarModeloProdutos, baixarRelatorioDuplicados, duplicadosDaPrevia, lerLinhasProdutos, montarPrevia,
+  COLUNAS_MODELO, MAPA_PADRAO, baixarModeloProdutos, baixarRelatorioDuplicados, duplicadosDaPrevia, lerLinhasProdutos, linhaModeloLote, montarPrevia, reconhecerPlanilha,
   type Campo, type Existente, type ItemPrevia, type ResultadoLinha,
 } from "@/lib/importar-produtos";
 import type { Linha } from "@/lib/planilha";
 import { fmtBRL } from "@/lib/format";
+import { lerNumero } from "@/lib/precificacao";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +34,8 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
   const [brutas, setBrutas] = useState<Linha[] | null>(null);
   const [colunas, setColunas] = useState<Record<Campo, string>>(MAPA_PADRAO.colunas);
   const [linhaInicial, setLinhaInicial] = useState(String(MAPA_PADRAO.linhaInicial));
+  const [percCusto, setPercCusto] = useState("");
+  const [reconhecida, setReconhecida] = useState(false);
   const [somar, setSomar] = useState(true);
   const [rodando, setRodando] = useState(false);
   const [feitos, setFeitos] = useState(0);
@@ -53,7 +56,13 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
     setResultado(undefined);
     setFalhas([]);
     try {
-      setBrutas(await lerPlanilha(f));
+      const linhas = await lerPlanilha(f);
+      // reconhece a planilha pelos títulos e já preenche as letras das colunas
+      const m = reconhecerPlanilha(linhas);
+      setReconhecida(!!m);
+      if (m) { setColunas(m.colunas); setLinhaInicial(String(m.linhaInicial)); }
+      if (linhaModeloLote(linhas) && !percCusto) setPercCusto("35");
+      setBrutas(linhas);
     } catch (e) {
       setBrutas(null);
       toast.error((e as Error).message);
@@ -64,13 +73,13 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
   const { previa, erroMapa } = useMemo((): { previa: ItemPrevia[] | null; erroMapa: string | null } => {
     if (!brutas) return { previa: null, erroMapa: null };
     try {
-      const linhas = lerLinhasProdutos(brutas, { colunas, linhaInicial: Number(linhaInicial) || 1 });
+      const linhas = lerLinhasProdutos(brutas, { colunas, linhaInicial: Number(linhaInicial) || 1 }, lerNumero(percCusto));
       if (!linhas.length) return { previa: null, erroMapa: "Nenhum produto a partir dessa linha. Confira a primeira linha com produto." };
       return { previa: montarPrevia(linhas, existentes), erroMapa: null };
     } catch (e) {
       return { previa: null, erroMapa: (e as Error).message };
     }
-  }, [brutas, colunas, linhaInicial, existentes]);
+  }, [brutas, colunas, linhaInicial, percCusto, existentes]);
 
   const conta = useMemo(() => {
     const p = previa ?? [];
@@ -98,7 +107,7 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
       if (it.situacao === "novo") {
         const { error } = await supabase.rpc("criar_produto", {
           _loja_id: lojaId, _titulo: it.titulo, _preco: it.preco, _quantidade: it.quantidade,
-          _codigo_barras: it.codigo_barras, _categoria: it.categoria, _custo: it.custo, _grade: it.grade, _forma: "planilha",
+          _codigo_barras: it.codigo_barras, _categoria: it.categoria, _custo: it.custo, _grade: it.grade, _forma: "planilha", _ml_link: it.link,
         });
         if (error) erros.push({ linha: it.linha, titulo: it.titulo, motivo: error.message });
         else criados++;
@@ -136,7 +145,7 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
         <div className="space-y-3">
           <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
             <li>Baixe a <b className="text-foreground">planilha modelo</b> e preencha um produto por linha (nome e preço são obrigatórios).</li>
-            <li>Escolha o arquivo preenchido (.xlsx ou .csv). As letras das colunas já vêm no padrão do modelo; se usar outra planilha, troque as letras.</li>
+            <li>Escolha o arquivo preenchido (.xlsx ou .csv). O sistema reconhece as colunas pelos títulos (modelo do cadastro ou planilha de lote); se não reconhecer, troque as letras.</li>
             <li>Confira a prévia.</li>
             <li>Clique em <b className="text-foreground">Importar</b>.</li>
           </ol>
@@ -152,7 +161,7 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {COLUNAS_MODELO.map((c) => (
                 <div key={c.campo}>
-                  <Label className="text-xs">{c.rotulo}{c.titulo.endsWith("*") ? " *" : ""}</Label>
+                  <Label className="text-xs">{c.rotulo}{c.obrigatorio ? " *" : ""}</Label>
                   <Input value={colunas[c.campo]} disabled={rodando} maxLength={3} placeholder="opcional" className="uppercase placeholder:normal-case"
                     aria-label={`Coluna de ${c.rotulo}`}
                     onChange={(e) => setColunas((m) => ({ ...m, [c.campo]: e.target.value.toUpperCase() }))} />
@@ -163,9 +172,14 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
                 <Input value={linhaInicial} disabled={rodando} inputMode="numeric" aria-label="Primeira linha com produto"
                   onChange={(e) => setLinhaInicial(e.target.value.replace(/\D/g, ""))} />
               </div>
+              <div>
+                <Label className="text-xs">% de custo (sem custo na planilha)</Label>
+                <Input value={percCusto} disabled={rodando} inputMode="decimal" placeholder="opcional" aria-label="% de custo quando a planilha vier sem custo"
+                  onChange={(e) => setPercCusto(e.target.value)} />
+              </div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>Deixe em branco o que a sua planilha não tiver.</span>
+              <span>{brutas && reconhecida ? <b className="text-success">✅ Planilha reconhecida: colunas preenchidas sozinhas.</b> : "Deixe em branco o que a sua planilha não tiver."}</span>
               <Button type="button" size="sm" variant="ghost" disabled={rodando}
                 onClick={() => { setColunas(MAPA_PADRAO.colunas); setLinhaInicial(String(MAPA_PADRAO.linhaInicial)); }}>Voltar ao padrão do modelo</Button>
             </div>
@@ -197,7 +211,7 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
               <div className="max-h-[45vh] overflow-auto rounded border">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-muted text-left text-xs text-muted-foreground">
-                    <tr><th className="px-2 py-1">Linha</th><th className="px-2 py-1">Produto</th><th className="px-2 py-1 text-right">Preço</th><th className="px-2 py-1 text-right">Qtd</th><th className="px-2 py-1">Grade</th><th className="px-2 py-1">Situação</th></tr>
+                    <tr><th className="px-2 py-1">Linha</th><th className="px-2 py-1">Produto</th><th className="px-2 py-1 text-right">Preço</th><th className="px-2 py-1 text-right">Custo</th><th className="px-2 py-1 text-right">Qtd</th><th className="px-2 py-1">Grade</th><th className="px-2 py-1">Situação</th></tr>
                   </thead>
                   <tbody>
                     {previa.map((p) => (
@@ -208,6 +222,7 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
                           {p.codigo_barras && <div className="text-xs text-muted-foreground">{p.codigo_barras}</div>}
                         </td>
                         <td className="px-2 py-1 text-right whitespace-nowrap">{p.preco != null ? fmtBRL(p.preco) : "—"}</td>
+                        <td className="px-2 py-1 text-right whitespace-nowrap">{p.custo != null ? fmtBRL(p.custo) : "—"}</td>
                         <td className="px-2 py-1 text-right">{p.quantidade}</td>
                         <td className="px-2 py-1">{p.grade}</td>
                         <td className="px-2 py-1">

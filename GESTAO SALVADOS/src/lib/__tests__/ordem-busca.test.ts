@@ -1,0 +1,52 @@
+import { describe, expect, it, vi } from "vitest";
+vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+import { buscarItem, type Candidato, type Lote, type TipoBusca } from "@/lib/lotes";
+import { ARREDONDAMENTO_PADRAO } from "@/lib/precificacao";
+
+const cand = (id: string, titulo: string, preco: number | null, similaridade: number | null = null): Candidato =>
+  ({ id, tipo: "produto", titulo, preco, preco_original: null, foto: "f", link: "l", gtin: null, marca: null, modelo: null, categoria_id: null, similaridade });
+const lote = (ordem_busca?: "nome" | "link") => ({ similaridade_min: 70, perc_desconto: 10, perc_custo: 35, rateio: "percentual", ordem_busca }) as Lote;
+const item = { termo: "Cafeteira Mondial Dolce Arome", titulo: "Cafeteira Mondial Dolce Arome", codigo_barras: null, valor_planilha: 100, link_planilha: "https://www.mercadolivre.com.br/x/p/MLB1" };
+const certo = cand("N", "Cafeteira Mondial Dolce Arome 18 xícaras", 110, 100);
+
+async function rodar(it: typeof item | (Omit<typeof item, "link_planilha"> & { link_planilha: null }), l: Lote, resp: Partial<Record<TipoBusca, Candidato[] | Error>>) {
+  const ordem: TipoBusca[] = [];
+  const r = await buscarItem(it, l, ARREDONDAMENTO_PADRAO, async (t) => {
+    ordem.push(t);
+    const x = resp[t] ?? [];
+    if (x instanceof Error) throw x;
+    return x;
+  });
+  return { ordem, r };
+}
+
+describe("robô: nome ou link primeiro", () => {
+  it("nome primeiro: bateu pelo nome, não usa o link", async () => {
+    const { ordem, r } = await rodar(item, lote("nome"), { nome: [certo], link: [cand("L", "Outro", 90)] });
+    expect(ordem).toEqual(["nome"]);
+    expect(r).toMatchObject({ ml_id: "N", status: "sucesso" });
+  });
+  it("nome primeiro (padrão): não bateu, busca pelo link", async () => {
+    const { ordem, r } = await rodar(item, lote(), { nome: [cand("X", "Geladeira Consul", 900, 0)], link: [cand("L", "Cafeteira elétrica preta", 120)] });
+    expect(ordem).toEqual(["nome", "link"]);
+    expect(r).toMatchObject({ ml_id: "L", status: "sucesso", similaridade: 100 });
+  });
+  it("link primeiro: anúncio exato resolve sem buscar o nome; se o link falhar, usa o nome", async () => {
+    const a = await rodar(item, lote("link"), { link: [cand("L", "Cafeteira elétrica preta", 120)] });
+    expect(a.ordem).toEqual(["link"]);
+    const b = await rodar(item, lote("link"), { link: new Error("negado"), nome: [certo] });
+    expect(b.ordem).toEqual(["link", "nome"]);
+    expect(b.r).toMatchObject({ ml_id: "N", status: "sucesso" });
+  });
+  it("parecido pelo nome do link não passa como exato, e sem preço fica para conferir", async () => {
+    const a = await rodar(item, lote("link"), { link: [cand("P", "Geladeira Consul", 900, 90)] });
+    expect(a.r).toMatchObject({ status: "nao_encontrado", ml_id: null });
+    const b = await rodar(item, lote("link"), { link: [cand("L", "Cafeteira", null)] });
+    expect(b.r).toMatchObject({ ml_id: "L", status: "similar" });
+  });
+  it("sem link na planilha: igual a antes (só nome), e erro sobe", async () => {
+    const semLink = { ...item, link_planilha: null };
+    expect((await rodar(semLink, lote("link"), { nome: [certo] })).ordem).toEqual(["nome"]);
+    await expect(rodar(semLink, lote(), { nome: new Error("fora do ar") })).rejects.toThrow("fora do ar");
+  });
+});

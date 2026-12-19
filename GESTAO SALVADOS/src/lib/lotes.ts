@@ -34,6 +34,8 @@ export const OCORRENCIA_LABEL: Record<Ocorrencia, string> = {
   avaria_parcial: "Avaria parcial",
 };
 
+export type OrdemBusca = "nome" | "link";
+
 export interface Lote {
   id: string;
   loja_id: string;
@@ -46,6 +48,8 @@ export interface Lote {
   perc_desconto: number;
   valor_pago: number | null;
   similaridade_min: number;
+  /** por onde o robô começa quando a planilha trouxe o link: nome (padrão) ou link */
+  ordem_busca?: OrdemBusca;
   arquivo_nome: string | null;
   created_at: string;
 }
@@ -106,6 +110,9 @@ export interface Item {
   preco_ml: number | null;
   preco_ml_original: number | null;
   valor_planilha: number | null;
+  /** link e código que vieram na planilha importada */
+  link_planilha?: string | null;
+  codigo_planilha?: string | null;
   preco_venda: number | null;
   custo_unit: number | null;
   similaridade: number | null;
@@ -258,41 +265,67 @@ export function criarBuscador(abaSite: Window | null) {
 /**
  * Busca UM item e devolve o que gravar nele (status, produto escolhido, opções).
  * Mesma regra do robô: nota nova, escolhe a melhor, 2ª busca pelo código do modelo, "não encontrado" não preenche produto.
- * Erro VerificacaoML sobe para quem chamou.
+ * Se a planilha trouxe o link do anúncio, usa os dois caminhos na ordem escolhida no lote (nome → link ou link → nome):
+ * o segundo só entra quando o primeiro não bate. Erro VerificacaoML sobe para quem chamou.
  */
 export async function buscarItem(
-  item: Pick<Item, "termo" | "titulo" | "codigo_barras" | "valor_planilha">,
+  item: Pick<Item, "termo" | "titulo" | "codigo_barras" | "valor_planilha" | "link_planilha">,
   lote: Lote,
   cfg: ConfigArredondamento,
   buscar: (tipo: TipoBusca, valor: string) => Promise<Candidato[]>,
 ): Promise<Record<string, unknown>> {
   const termo = item.termo ?? item.titulo;
   const tipo: TipoBusca = item.codigo_barras && /^\d{8,14}$/.test(item.codigo_barras) ? "ean" : "nome";
-  let cands = await buscar(tipo, tipo === "ean" ? item.codigo_barras! : termo);
+  const ordenar = (cs: Candidato[]) => [...cs].sort((a, b) => (b.similaridade ?? 0) - (a.similaridade ?? 0));
   const notar = (cs: Candidato[]) =>
-    cs.map((c) => ({ ...c, similaridade: tipo === "ean" ? 100 : notaSemelhanca(termo, c.titulo, c.preco, item.valor_planilha).nota }))
-      .sort((a, b) => (b.similaridade ?? 0) - (a.similaridade ?? 0));
-  cands = notar(cands);
-  // fraco e o termo tem código de modelo: tenta de novo pelo nome do produto + código (ex.: "Micro-ondas MHP35S2")
-  const codigos = tipo === "nome" ? codigosDeModelo(termo) : [];
-  if (codigos.length && (cands[0]?.similaridade ?? 0) < lote.similaridade_min) {
+    ordenar(cs.map((c) => ({ ...c, similaridade: tipo === "ean" ? 100 : notaSemelhanca(termo, c.titulo, c.preco, item.valor_planilha).nota })));
+
+  async function porNome(): Promise<Candidato[]> {
+    let cs = notar(await buscar(tipo, tipo === "ean" ? item.codigo_barras! : termo));
+    // fraco e o termo tem código de modelo: tenta de novo pelo nome do produto + código (ex.: "Micro-ondas MHP35S2")
+    const codigos = tipo === "nome" ? codigosDeModelo(termo) : [];
+    if (codigos.length && (cs[0]?.similaridade ?? 0) < lote.similaridade_min) {
+      try {
+        const principal = termo.split(/\s+/).find((w) => !/\d/.test(w)) ?? "";
+        const extra = notar(await buscar("nome", `${principal} ${codigos[0]}`.trim()));
+        const vistos = new Set(cs.map((c) => c.id));
+        cs = ordenar([...cs, ...extra.filter((c) => !vistos.has(c.id))]);
+      } catch (e) {
+        if (e instanceof VerificacaoML) throw e;
+        /* segunda tentativa é bônus: segue com o que tem */
+      }
+    }
+    return cs;
+  }
+  // Anúncio exato do link vem sem nota (100). Quando o ML não deixa ler o link, vêm parecidos pelo nome do link: ganham nota normal.
+  const porLink = async (): Promise<Candidato[]> =>
+    ordenar((await buscar("link", item.link_planilha!)).map((c) =>
+      ({ ...c, similaridade: c.similaridade == null ? 100 : notaSemelhanca(termo, c.titulo, c.preco, item.valor_planilha).nota })));
+
+  const etapas = !item.link_planilha ? [porNome] : lote.ordem_busca === "link" ? [porLink, porNome] : [porNome, porLink];
+  let cands: Candidato[] = [];
+  let falha: unknown = null;
+  for (const etapa of etapas) {
     try {
-      const principal = termo.split(/\s+/).find((w) => !/\d/.test(w)) ?? "";
-      const extra = notar(await buscar("nome", `${principal} ${codigos[0]}`.trim()));
       const vistos = new Set(cands.map((c) => c.id));
-      cands = notar([...cands, ...extra.filter((c) => !vistos.has(c.id))]);
+      cands = ordenar([...cands, ...(await etapa()).filter((c) => !vistos.has(c.id))]);
     } catch (e) {
       if (e instanceof VerificacaoML) throw e;
-      /* segunda tentativa é bônus: segue com o que tem */
+      falha = e; // um caminho falhou: tenta o outro
     }
+    // bateu e tem preço: não precisa do outro caminho
+    if (cands[0]?.preco != null && (cands[0].similaridade ?? 0) >= lote.similaridade_min) break;
   }
+  if (cands.length === 0 && falha) throw falha;
   cands = cands.slice(0, 5);
   // limpa o produto de uma busca anterior (senão continua aparecendo o anúncio errado)
   const vazio = { titulo: termo, ml_id: null, ml_link: null, foto_url: null, preco_ml: null, preco_ml_original: null, preco_venda: null, marca: null };
   if (cands.length === 0) return { status: "nao_encontrado", candidatos: [], ...vazio };
   const melhor = cands[0];
   const sim = melhor.similaridade ?? 0;
-  const status = tipo === "ean" ? "sucesso" : situacaoPelaNota(sim, lote.similaridade_min);
+  let status: ItemStatus = tipo === "ean" && !item.link_planilha ? "sucesso" : situacaoPelaNota(sim, lote.similaridade_min);
+  // achou pelo link, mas o ML não informou o preço: fica para a pessoa conferir
+  if (status === "sucesso" && item.link_planilha && melhor.preco == null) status = "similar";
   if (status === "nao_encontrado") return { status, similaridade: sim, candidatos: cands, ...vazio };
   return { ...camposDoCandidato({ ...melhor, similaridade: sim }, lote, cfg, item.valor_planilha), titulo: melhor.titulo, status, candidatos: cands };
 }
