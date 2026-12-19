@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { useLoja } from "@/lib/loja";
 import { FORMAS, FORMA_LABEL, meuCaixaAberto, type Caixa, OPCOES_PARCELAS } from "@/lib/caixa";
 import { fmtBRL } from "@/lib/format";
+import { horaNoFuturo } from "@/lib/sale-datetime";
 import { lerNumero } from "@/lib/precificacao";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -67,6 +68,9 @@ export function PdvTela() {
   const { podeAcao, limiteDesconto } = usePermissoes();
   const podeDesconto = podeAcao("vendas.desconto");
   const limite = limiteDesconto();
+  // hora da venda (só quem tem a permissão); vazio = agora. O dia é sempre hoje e o banco confere de novo.
+  const podeHora = podeAcao("vendas.editar_hora");
+  const [horaVenda, setHoraVenda] = useState("");
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
   const [formas, setFormas] = useState<FormaCad[]>(FORMAS.map((f) => ({ id: f.id, nome: f.label, tipo: f.id })));
   const [meios, setMeios] = useState<MeioCad[]>([]);
@@ -204,6 +208,8 @@ export function PdvTela() {
       setVerAut(true);
       return toast.error(`Desconto de ${String(pctDesc).replace(".", ",")}% passa do seu limite de ${String(limite).replace(".", ",")}%. Peça autorização.`);
     }
+    const hora = podeHora ? horaVenda : "";
+    if (hora && horaNoFuturo(hora)) return toast.error("A hora da venda não pode ser no futuro.");
     setFinalizando(true);
     const { data, error } = await supabase.rpc("finalizar_venda", {
       _loja_id: filtroLoja,
@@ -211,6 +217,7 @@ export function PdvTela() {
       _pagamentos: pagamentos.map((p) => ({ forma: p.forma, valor: p.valor, meio_id: p.meio_id, parcelas: p.parcelas })),
       _desconto: desc,
       _observacao: null,
+      ...(hora ? { _hora: hora } : {}),
     });
     setFinalizando(false);
     if (error) {
@@ -225,6 +232,7 @@ export function PdvTela() {
     setCarrinho([]);
     setPagamentos([]);
     setDescontoVenda("");
+    setHoraVenda("");
     campo.current?.focus();
   }
 
@@ -354,6 +362,20 @@ export function PdvTela() {
         )}
         <div className="flex justify-between text-sm"><span>Falta</span><span className={cn(falta > 0 && "font-semibold text-destructive")}>{fmtBRL(falta)}</span></div>
         {troco > 0 && <div className="flex justify-between text-lg font-bold text-success"><span>Troco</span><span>{fmtBRL(troco)}</span></div>}
+        {podeHora && (
+          <div className={cn("rounded-md border p-2 text-sm", horaVenda && "border-warning bg-warning/10")}>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="hora-venda">Hora da venda</label>
+              <span className="flex items-center gap-1">
+                <Input id="hora-venda" type="time" value={horaVenda} onChange={(e) => setHoraVenda(e.target.value)} className="h-8 w-28" />
+                {horaVenda && <button type="button" title="Voltar para a hora de agora" onClick={() => setHoraVenda("")}><X className="size-4" /></button>}
+              </span>
+            </div>
+            <div className={cn("mt-1 text-xs", horaVenda && horaNoFuturo(horaVenda) ? "font-semibold text-destructive" : "text-muted-foreground")}>
+              {!horaVenda ? "Em branco = hora de agora." : horaNoFuturo(horaVenda) ? "Essa hora ainda não chegou." : `Vai ficar como hoje às ${horaVenda}. Vale só para esta venda.`}
+            </div>
+          </div>
+        )}
         <Button className="w-full h-12 text-base" disabled={finalizando || carrinho.length === 0 || falta > 0} onClick={finalizar}>
           {finalizando ? <Loader2 className="animate-spin" /> : `Finalizar venda`}
         </Button>

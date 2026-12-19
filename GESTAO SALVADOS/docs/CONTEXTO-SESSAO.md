@@ -671,3 +671,8 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - Erro "Failed to fetch dynamically imported module": quem abre o site no meio da troca de versão recebe 404 e o Chrome guarda (assets são `immutable`), nem F5 resolve.
   `src/lib/recuperar-carga.ts` + `src/components/tela-erro.tsx` (defaultErrorComponent) renovam os arquivos e recarregam sozinhos (máx. 1x por minuto).
   Ao conferir uma publicação, só abrir o site DEPOIS do "success" da Vercel.
+
+## Sessão 19/12/2026 (cont.) — Hora da venda na Frente de Caixa
+- Migration 0063 APLICADA: ação especial `vendas.editar_hora` (grupo Caixa, desligada até o admin marcar) e `finalizar_venda` com `_hora` opcional (HH:MM, sempre hoje, nunca futuro).
+  Campo **Hora da venda** no PDV (`pdv-tela.tsx`), vale só para uma venda. `created_at` guarda a hora real; Vendas e notas mostra "Lançada no sistema em…".
+- É temporário: o usuário vai desmarcar a permissão quando o estoque estiver em ordem.

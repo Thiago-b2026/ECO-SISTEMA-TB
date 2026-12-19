@@ -212,6 +212,9 @@ function PaginaVendas() {
                             </div>
                           ))}
                           {v.retroativa && <div className="mt-2 text-xs text-muted-foreground">Venda retroativa lançada em {v.created_at ? fmtDate(v.created_at) : "—"} · motivo: {v.motivo_retroativa ?? "—"} · não entrou no caixa.</div>}
+                          {!v.retroativa && v.origem !== "legado" && !(edicoes[v.id] ?? []).length && v.created_at && Math.abs(new Date(v.created_at).getTime() - new Date(v.data_venda).getTime()) > 60_000 && (
+                            <div className="mt-2 text-xs text-muted-foreground">🕒 Hora informada na Frente de Caixa. Lançada no sistema em {fmtDate(v.created_at)}.</div>
+                          )}
                           {(edicoes[v.id] ?? []).map((e) => (
                             <div key={e.id} className="mt-2 rounded border border-warning/50 bg-warning/10 p-2 text-xs">
                               ✏️ Alterada em {fmtDate(e.created_at)} · motivo: {e.motivo}

@@ -158,6 +158,11 @@ export function sortBySaleDateAsc<T extends { data_venda?: string | null; numero
     return Number(a.numero ?? 0) - Number(b.numero ?? 0);
   });
 }
+/** Hora "HH:MM" de hoje (São Paulo) que ainda não chegou? */
+export function horaNoFuturo(hora: string, agora: Date = new Date()): boolean {
+  return new Date(saleDateTimePartsToIso(formatLocalDateInput(agora), hora)).getTime() > agora.getTime();
+}
+
 /** Venda retroativa: primeiro dia permitido = hoje (São Paulo) menos N meses ("AAAA-MM-DD"). Igual a inicio_retroativa() do banco. */
 export function inicioRetroativa(meses: number, hoje: string = formatLocalDateInput()): string {
   const [a, m, d] = hoje.split("-").map(Number);

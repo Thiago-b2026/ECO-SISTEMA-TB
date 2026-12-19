@@ -11,7 +11,7 @@ import { SISTEMAS, SISTEMA_ATUAL, TELAS_EDITAVEIS, podeVerTela, sistemasDoUsuari
 export type Modulo = "pessoas" | "produtos" | "lotes" | "vendas" | "caixa" | "financeiro" | "cadastros_financeiros" | "crm" | "relatorios";
 export type Acao = "ver" | "inserir" | "editar" | "excluir";
 export type ChaveAcao =
-  | "vendas.cancelar" | "vendas.desconto" | "vendas.retroativa" | "vendas.autorizar_desconto" | "vendas.editar" | "caixa.sangria" | "caixa.suprimento"
+  | "vendas.cancelar" | "vendas.desconto" | "vendas.retroativa" | "vendas.autorizar_desconto" | "vendas.editar" | "vendas.editar_hora" | "caixa.sangria" | "caixa.suprimento"
   | "produtos.alterar_preco" | "produtos.ajustar_estoque" | "produtos.ver_custo" | "produtos.produtividade" | "dados.exportar";
 
 export const MODULOS: { id: Modulo; nome: string; desc: string; grupo: string }[] = [
@@ -32,6 +32,7 @@ export const ACOES_ESPECIAIS: { id: ChaveAcao; nome: string; desc: string; grupo
   { id: "vendas.editar", nome: "Editar data e pagamento da venda", desc: "corrige a data/hora e a forma de pagamento sem cancelar (produtos e valores não mudam; pede motivo) · desligada até você marcar", grupo: "Vendas", risco: true },
   { id: "vendas.cancelar", nome: "Cancelar venda", desc: "estorna a venda e devolve o estoque", grupo: "Vendas", risco: true },
   { id: "vendas.retroativa", nome: "Lançar venda retroativa", desc: "venda com data passada, fora do caixa · quantos meses para trás ao lado (vazio = sem limite) · desligada até você marcar", grupo: "Vendas", risco: true },
+  { id: "vendas.editar_hora", nome: "Alterar a hora da venda na Frente de Caixa", desc: "no PDV, informa a hora em que a venda aconteceu (só a hora; o dia é sempre hoje) · desligada até você marcar", grupo: "Caixa", risco: true },
   { id: "caixa.sangria", nome: "Fazer sangria", desc: "retirar dinheiro do caixa", grupo: "Caixa", risco: true },
   { id: "caixa.suprimento", nome: "Fazer suprimento", desc: "colocar dinheiro (troco) no caixa", grupo: "Caixa" },
   { id: "produtos.alterar_preco", nome: "Alterar preço de venda", desc: "mudar o preço de um produto", grupo: "Estoque", risco: true },
@@ -49,7 +50,7 @@ const linha = (m: Modulo, v: string) => ({ modulo: m, ver: v.includes("V"), inse
 const mapa = (padrao: string, exc: Partial<Record<Modulo, string>> = {}) =>
   Object.fromEntries(MODULOS.map((m) => [m.id, linha(m.id, exc[m.id] ?? padrao)])) as MapaModulos;
 /** Ações que só valem se o admin marcar uma a uma: ficam fora de "todas" e, sem registro, são NÃO. */
-export const ACOES_RESTRITAS: ChaveAcao[] = ["vendas.retroativa", "vendas.autorizar_desconto", "vendas.editar", "produtos.produtividade"];
+export const ACOES_RESTRITAS: ChaveAcao[] = ["vendas.retroativa", "vendas.autorizar_desconto", "vendas.editar", "vendas.editar_hora", "produtos.produtividade"];
 const acoes = (on: ChaveAcao[] | "todas") =>
   Object.fromEntries(ACOES_ESPECIAIS.map((a) => [a.id, on === "todas" ? !ACOES_RESTRITAS.includes(a.id) : on.includes(a.id)])) as MapaAcoes;
 

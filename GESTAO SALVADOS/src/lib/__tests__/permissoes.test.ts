@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { horaNoFuturo } from "@/lib/sale-datetime";
 import { ACOES_ESPECIAIS, ACOES_RESTRITAS, MODELOS, MODULOS } from "@/lib/permissoes";
 
 describe("modelos de permissão", () => {
@@ -59,5 +60,23 @@ describe("produtividade do cadastro", () => {
     ]);
     expect(r[0]).toMatchObject({ usuario: "ANA", produtos: 8, unidades: 17, porForma: { "Produto avulso": 3, "Lote · busca ML": 5 } });
     expect(r[1].usuario).toBe("BIA");
+  });
+});
+
+describe("hora da venda na Frente de Caixa", () => {
+  it("flag no editor, restrita, e o banco confere (só hoje, nunca no futuro)", () => {
+    expect(ACOES_ESPECIAIS.some((a) => a.id === "vendas.editar_hora")).toBe(true);
+    expect(ACOES_RESTRITAS).toContain("vendas.editar_hora");
+    const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261219000063_hora_venda_pdv.sql"), "utf8");
+    expect(sql).toContain("a.chave = 'vendas.editar_hora' and a.permitido");
+    expect(sql).toContain("if not public.pode_editar_hora_venda() then raise exception");
+    expect(sql).toContain("if _data > now() then raise exception");
+  });
+  it("sabe quando a hora ainda não chegou, no fuso de São Paulo", () => {
+    const agora = new Date("2026-12-19T18:30:00Z"); // 15:30 em São Paulo
+    expect(horaNoFuturo("15:30", agora)).toBe(false);
+    expect(horaNoFuturo("09:10", agora)).toBe(false);
+    expect(horaNoFuturo("15:31", agora)).toBe(true);
+    expect(horaNoFuturo("00:10", new Date("2026-12-20T02:50:00Z"))).toBe(false); // 23:50 do dia 19
   });
 });
