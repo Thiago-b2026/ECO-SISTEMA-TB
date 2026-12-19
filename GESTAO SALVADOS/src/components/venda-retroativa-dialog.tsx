@@ -1,6 +1,6 @@
 // Lançar venda retroativa: data e hora passadas (até o limite de meses da pessoa, ou sem limite), fora do caixa, com motivo.
 // Só para quem o admin liberou ("Lançar venda retroativa" em Pessoas → Login e permissões). O banco confere tudo de novo.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { History, Loader2, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
@@ -18,16 +18,35 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PedirAutorizacaoDialog, lerAutorizacao, type PedidoAut } from "@/components/autorizacao-desconto";
+import { MeusPedidosEstoque, PainelSemEstoque, procurarSemEstoque, type SemEstoque } from "@/components/pedido-estoque";
 
 interface ProdutoVenda { id: string; sku: string; titulo: string; codigo_barras: string | null; preco_venda: number; estoque_atual: number }
 interface Linha { produto: ProdutoVenda; qtd: string; preco: string }
 interface Pagamento { forma: (typeof FORMAS)[number]["id"]; valor: string; parcelas?: number }
+
+const lerProdutos = (lojaId: string) =>
+  fetchAllRows<ProdutoVenda>(() =>
+    supabase.from("produtos").select("id, sku, titulo, codigo_barras, preco_venda, estoque_atual").eq("loja_id", lojaId).eq("ativo", true).gt("estoque_atual", 0).order("titulo"),
+  );
+
+/** Acha pelas palavras do nome (em qualquer ordem), pelo SKU ou pelo código de barras. */
+function filtrarProdutos(lista: ProdutoVenda[], busca: string) {
+  const palavras = normalizarNome(busca).split(" ").filter(Boolean);
+  const dig = busca.replace(/\D/g, "");
+  if (!palavras.length) return [];
+  return lista.filter((p) => {
+    const nome = normalizarNome(p.titulo);
+    return palavras.every((w) => nome.includes(w)) || p.sku.toLowerCase() === busca.trim().toLowerCase() || (dig.length >= 4 && (p.codigo_barras ?? "").includes(dig));
+  });
+}
 
 export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => void; onFeito: () => void }) {
   const { profile } = useAuth();
   const { lojas, filtroLoja } = useLoja();
   const [lojaId, setLojaId] = useState<string>(filtroLoja ?? lojas[0]?.id ?? "");
   const [produtos, setProdutos] = useState<ProdutoVenda[]>([]);
+  /** loja cujos produtos já foram carregados */
+  const [carregado, setCarregado] = useState("");
   const [busca, setBusca] = useState("");
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [desconto, setDesconto] = useState("");
@@ -49,20 +68,42 @@ export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => voi
   useEffect(() => {
     if (!lojaId) return;
     setLinhas([]);
-    fetchAllRows<ProdutoVenda>(() =>
-      supabase.from("produtos").select("id, sku, titulo, codigo_barras, preco_venda, estoque_atual").eq("loja_id", lojaId).eq("ativo", true).gt("estoque_atual", 0).order("titulo"),
-    ).then(setProdutos).catch((e) => toast.error((e as Error).message));
+    setProdutos([]);
+    setCarregado("");
+    let vale = true;
+    lerProdutos(lojaId).then((l) => { if (vale) { setProdutos(l); setCarregado(lojaId); } }).catch((e) => toast.error((e as Error).message));
+    return () => { vale = false; };
   }, [lojaId]);
 
-  const achados = useMemo(() => {
-    const t = normalizarNome(busca);
-    const dig = busca.replace(/\D/g, "");
-    if (!t && !dig) return [];
-    return produtos
-      .filter((p) => !linhas.some((l) => l.produto.id === p.id))
-      .filter((p) => normalizarNome(p.titulo).includes(t) || p.sku.toLowerCase() === busca.trim().toLowerCase() || (dig.length >= 4 && (p.codigo_barras ?? "").includes(dig)))
-      .slice(0, 12);
-  }, [busca, produtos, linhas]);
+  const achados = useMemo(
+    () => filtrarProdutos(produtos, busca).filter((p) => !linhas.some((l) => l.produto.id === p.id)).slice(0, 12),
+    [busca, produtos, linhas],
+  );
+
+  // produto sem estoque nesta loja: mostra se está num lote ou em outra loja e deixa pedir (igual ao PDV)
+  const [semEstoque, setSemEstoque] = useState<SemEstoque | null>(null);
+  const buscaAtual = useRef("");
+  buscaAtual.current = `${lojaId}|${busca}`;
+  async function verOutrasLojas(temAqui: boolean) {
+    const chave = buscaAtual.current;
+    const r = await procurarSemEstoque(lojaId, busca.trim());
+    if (buscaAtual.current === chave) setSemEstoque({ ...r, temAqui });
+  }
+  useEffect(() => {
+    setSemEstoque(null);
+    if (carregado !== lojaId || normalizarNome(busca).length < 3 || filtrarProdutos(produtos, busca).length) return;
+    const chave = `${lojaId}|${busca}`;
+    const t = window.setTimeout(async () => {
+      // pode ter acabado de chegar (transferência recebida ou cadastro novo): confere de novo antes de avisar
+      try {
+        const l = await lerProdutos(lojaId);
+        if (buscaAtual.current !== chave) return;
+        setProdutos(l);
+        if (!filtrarProdutos(l, busca).length) await verOutrasLojas(false);
+      } catch (e) { toast.error((e as Error).message); }
+    }, 700);
+    return () => window.clearTimeout(t);
+  }, [busca, lojaId, carregado]);
 
   const subtotal = linhas.reduce((s, l) => s + (lerNumero(l.qtd) ?? 0) * (lerNumero(l.preco) ?? 0), 0);
   const desc = lerNumero(desconto) ?? 0;
@@ -168,8 +209,15 @@ export function VendaRetroativaDialog({ onClose, onFeito }: { onClose: () => voi
                     </button>
                   </li>
                 ))}
+                <li>
+                  <button type="button" onClick={() => void verOutrasLojas(true)} className="w-full p-2 text-left text-sm font-medium text-primary hover:bg-muted">
+                    🏬 Não é nenhum desses? Procurar "{busca.trim()}" nas outras lojas
+                  </button>
+                </li>
               </ul>
             )}
+            {semEstoque && <PainelSemEstoque key={`${lojaId}|${semEstoque.termo}`} lojaId={lojaId} info={semEstoque} onClose={() => setSemEstoque(null)} />}
+            {lojaId && <MeusPedidosEstoque key={lojaId} lojaId={lojaId} />}
             {linhas.length > 0 && (
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-muted-foreground"><th className="py-1">Produto</th><th className="w-20 py-1">Qtd.</th><th className="w-28 py-1">Preço</th><th className="w-24 py-1 text-right">Total</th><th className="w-8" /></tr></thead>
