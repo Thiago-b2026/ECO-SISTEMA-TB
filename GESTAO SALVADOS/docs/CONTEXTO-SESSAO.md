@@ -653,3 +653,13 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   `codigo_planilha` guardam o que veio. Achado pelo link sem preço = "similar" (conferir). Custo do lote = % do lote sobre o Valor Unit (coluna Custo Unit ignorada).
 - **Cadastro:** grava o link; custo zerado usa a % da tela (35 sugerido no modelo do lote). Não busca no ML.
 - Testado com `LOTE OUTUBRO ABERTURA PALETES.xlsx` (1.575 itens, 2.927 un., 0 erros), sem gravar. **Falta:** testar a busca pelo link com o ML de verdade (lote pequeno).
+
+## Sessão 19/12/2026 (cont.) — Pedir para lançar produto de lote
+- Viviane tentou vender o Multiprocessador Turbo Chef (LOTE RICARDO 24/11, Monte Sinai, não lançado): o aviso não tinha botão e ela cadastrou de novo (5 un.).
+- Migration 0062 APLICADA: `pedidos_lancamento` + RPCs `pedir_lancamento`, `meus_pedidos_lancamento`, `pedidos_lancamento_painel`, `negar_…`, `cancelar_…`.
+  Botão **Pedir para lançar** no aviso (PDV e venda retroativa); aviso flutuante **Abrir o lote / Negar** só para admin, gerente e estoquista da loja com a tela Lotes.
+  Fecha sozinho quando o item é lançado. `produtos_em_lote_nao_lancado` agora acha pelas palavras em qualquer ordem.
+- **A conferir com o usuário:** cadastros avulsos da Viviane com quantidade redonda (ex.: 100 moletons, 1 vendido) podem ser estoque estimado; o Multiprocessador vai
+  duplicar/somar quando o LOTE RICARDO for lançado; lote TESTEE (Monte Sinai) talvez seja só teste.
+- LOTE OUTUBRO ABERTURA PALETES criado no **Monte Sinai** com desconto 0% (robô rodando; perguntado se a loja e o desconto estão certos, sem resposta).
+- **Em aberto:** sem preço no ML, usar o Valor Unit da planilha? (sugerido, sem resposta).

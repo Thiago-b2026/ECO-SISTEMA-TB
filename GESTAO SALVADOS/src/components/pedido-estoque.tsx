@@ -1,9 +1,11 @@
 // Produto sem estoque no PDV: mostra se está num lote não lançado ou em OUTRA loja e deixa o vendedor pedir a transferência.
 //  - PainelSemEstoque (PDV): o aviso amarelo com o lote e as outras lojas (botão Pedir);
 //  - MeusPedidosEstoque (PDV): acompanha os pedidos do vendedor (enviado / negado);
+//  - produto num lote da própria loja ainda não lançado: botão "Pedir para lançar" e AvisoPedidosLancamento para quem lança;
 //  - AvisoPedidosEstoque (todas as telas): quem cuida do estoque da loja que tem o produto transfere ou nega.
 import { useEffect, useRef, useState } from "react";
-import { ArrowRightLeft, Check, Loader2, PackageSearch, Send, Truck, X } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowRightLeft, Check, Loader2, PackageOpen, PackageSearch, Send, Truck, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
@@ -15,7 +17,7 @@ import { Input } from "@/components/ui/input";
 
 const fmtQtd = (n: number) => Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
-export interface NoLote { lote_nome: string; titulo: string; quantidade: number; pronto: boolean }
+export interface NoLote { lote_id: string; lote_nome: string; titulo: string; quantidade: number; pronto: boolean }
 export interface OutraLoja { loja_id: string; loja_nome: string; produto_id: string; titulo: string; codigo_barras: string | null; estoque: number; preco_venda: number }
 /** zerados = produtos desta loja que batem com a busca, mas estão com estoque zerado */
 export interface SemEstoque { termo: string; lotes: NoLote[]; outras: OutraLoja[]; zerados: string[];
@@ -65,6 +67,16 @@ export function PainelSemEstoque({ lojaId, info, onClose }: { lojaId: string; in
     toast.success(`Pedido enviado para ${o.loja_nome}. Quando transferirem, aparece aqui no PDV.`);
   }
 
+  async function pedirLancamento(a: NoLote) {
+    const chave = `${a.lote_id}|${a.titulo}`;
+    setEnviando(chave);
+    const { error } = await supabase.rpc("pedir_lancamento", { _loja_id: lojaId, _lote_id: a.lote_id, _titulo: a.titulo, _obs: obs || null });
+    setEnviando("");
+    if (error) return toast.error(error.message);
+    setPedidos((s) => new Set(s).add(chave));
+    toast.success(`Pedido enviado para quem cuida do estoque. Quando lançarem o produto do lote ${a.lote_nome}, aparece aqui.`);
+  }
+
   const zeradosTxt = info.zerados.slice(0, 3).join(", ") + (info.zerados.length > 3 ? "…" : "");
   // não achou em lugar nenhum: deixa claro se é ESTOQUE ZERADO (cadastrado aqui) ou PRODUTO NÃO CADASTRADO
   if (!info.lotes.length && !info.outras.length && info.temAqui)
@@ -101,12 +113,28 @@ export function PainelSemEstoque({ lojaId, info, onClose }: { lojaId: string; in
       {info.lotes.length > 0 && (
         <div>
           <div className="font-semibold">📦 Num lote desta loja que ainda não foi lançado</div>
-          <ul className="my-1 list-disc pl-5">
-            {info.lotes.map((a, k) => (
-              <li key={k}><b>{a.titulo}</b> · {fmtQtd(a.quantidade)} un. · lote <b>{a.lote_nome}</b>{a.pronto ? "" : " (ainda falta aprovar ou dar preço)"}</li>
-            ))}
-          </ul>
-          <div className="text-xs">Para vender, peça para quem cuida do estoque abrir o lote e clicar em <b>Lançar no estoque</b>.</div>
+          <div className="my-1 divide-y rounded border bg-background">
+            {info.lotes.map((a) => {
+              const chave = `${a.lote_id}|${a.titulo}`;
+              return (
+                <div key={chave} className="flex flex-wrap items-center gap-2 p-2">
+                  <div className="min-w-0 flex-1 basis-48">
+                    <div className="font-medium leading-snug">{a.titulo}</div>
+                    <div className="text-xs text-muted-foreground">Lote <b className="text-foreground">{a.lote_nome}</b> · {fmtQtd(a.quantidade)} un.{a.pronto ? "" : " · ainda falta aprovar ou dar preço"}</div>
+                  </div>
+                  {pedidos.has(chave) ? (
+                    <span className="rounded bg-success/15 px-2 py-1 text-xs font-semibold text-success">✅ Pedido enviado</span>
+                  ) : (
+                    <Button size="sm" onClick={() => pedirLancamento(a)} disabled={enviando === chave}>
+                      {enviando === chave ? <Loader2 className="animate-spin" /> : <Send />} Pedir para lançar
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <div className="text-xs">O pedido aparece para quem cuida do estoque desta loja. <b>Não cadastre o produto de novo</b>: ele entra quando o lote for lançado.</div>
+          {info.outras.length === 0 && <Input value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Recado (opcional). Ex.: cliente esperando" className="mt-1 h-8 bg-background" />}
         </div>
       )}
 
@@ -142,14 +170,29 @@ export function PainelSemEstoque({ lojaId, info, onClose }: { lojaId: string; in
   );
 }
 
+interface MeuLancamento { id: string; lote_nome: string; titulo: string; status: string }
 interface MeuPedido { id: string; loja_origem_nome: string; titulo: string; quantidade: number; status: string; quantidade_enviada: number | null; transferencia_numero: number | null; transferencia_status: string | null }
 
 /** No PDV: os pedidos de estoque do vendedor (de hoje), com aviso quando respondem. */
 export function MeusPedidosEstoque({ lojaId }: { lojaId: string }) {
   const [lista, setLista] = useState<MeuPedido[]>([]);
+  const [lanc, setLanc] = useState<MeuLancamento[]>([]);
   const anterior = useRef(new Map<string, string>());
 
+  async function carregarLancamentos() {
+    const { data, error } = await supabase.rpc("meus_pedidos_lancamento", { _loja_id: lojaId });
+    if (error) return;
+    const l = (data ?? []) as MeuLancamento[];
+    for (const p of l) {
+      if (anterior.current.get(p.id) === "pendente" && p.status === "lancado") toast.success(`${p.titulo} foi lançado no estoque. Já pode vender: busque de novo.`, { duration: 10_000 });
+      if (anterior.current.get(p.id) === "pendente" && p.status === "negado") toast.error(`O pedido para lançar ${p.titulo} foi negado.`, { duration: 10_000 });
+      anterior.current.set(p.id, p.status);
+    }
+    setLanc(l);
+  }
+
   async function carregar() {
+    void carregarLancamentos();
     const { data, error } = await supabase.rpc("meus_pedidos_estoque", { _loja_pedido: lojaId });
     if (error) return;
     const l = (data ?? []) as MeuPedido[];
@@ -168,10 +211,18 @@ export function MeusPedidosEstoque({ lojaId }: { lojaId: string }) {
   }, [lojaId]);
 
   const abertos = lista.filter((p) => p.status === "pendente" || (p.status === "transferido" && p.transferencia_status === "em_transito"));
-  if (!abertos.length) return null;
+  const lancAbertos = lanc.filter((p) => p.status === "pendente");
+  if (!abertos.length && !lancAbertos.length) return null;
   return (
     <div className="rounded-md border bg-muted/40 p-2 text-xs">
       <div className="mb-1 flex items-center gap-1 font-semibold"><Truck className="size-3.5" /> Meus pedidos de estoque</div>
+      {lancAbertos.map((p) => (
+        <div key={p.id} className="flex flex-wrap items-center gap-x-2">
+          <span><b>{p.titulo}</b> do lote {p.lote_nome}</span>
+          <span className="text-warning-foreground">· aguardando lançarem…</span>
+          <button type="button" className="text-destructive underline" onClick={async () => { await supabase.rpc("cancelar_pedido_lancamento", { _id: p.id }); carregar(); }}>cancelar</button>
+        </div>
+      ))}
       {abertos.map((p) => (
         <div key={p.id} className="flex flex-wrap items-center gap-x-2">
           <span>{fmtQtd(p.quantidade)}× <b>{p.titulo}</b> de {p.loja_origem_nome}</span>
@@ -247,6 +298,58 @@ export function AvisoPedidosEstoque() {
         </div>
       ))}
       {pend.length > 3 && <div className="rounded bg-primary px-2 py-1 text-center text-xs font-semibold text-primary-foreground">+{pend.length - 3} pedido(s) de estoque</div>}
+    </div>
+  );
+}
+
+interface LancamentoPainel { id: string; loja_nome: string; lote_id: string; lote_nome: string; solicitante_nome: string | null; titulo: string; quantidade: number; pronto: boolean; observacao: string | null }
+
+/** Aviso para quem cuida do estoque: vendedor pediu um produto que está num lote não lançado. Some sozinho quando o item é lançado. */
+export function AvisoPedidosLancamento() {
+  const { role, user } = useAuth();
+  const { podeTela } = usePermissoes();
+  // mesma regra do banco: perfil de estoque + permissão "Lotes"
+  const podeResponder = !!user && (role === "admin" || ((role === "gerente" || role === "estoquista") && podeTela("pdv.lotes")));
+  const [pend, setPend] = useState<LancamentoPainel[]>([]);
+  const [ocupado, setOcupado] = useState("");
+
+  async function carregar() {
+    const { data, error } = await supabase.rpc("pedidos_lancamento_painel");
+    if (!error) setPend((data ?? []) as LancamentoPainel[]);
+  }
+  useEffect(() => {
+    if (!podeResponder) { setPend([]); return; }
+    carregar();
+    const t = window.setInterval(carregar, 15_000);
+    return () => window.clearInterval(t);
+  }, [podeResponder]);
+
+  async function negar(p: LancamentoPainel) {
+    setOcupado(p.id);
+    const { error } = await supabase.rpc("negar_pedido_lancamento", { _id: p.id });
+    setOcupado("");
+    if (error) toast.error(error.message);
+    else toast.success("Pedido negado.");
+    carregar();
+  }
+
+  if (!pend.length) return null;
+  return (
+    <div className="space-y-2">
+      {pend.slice(0, 2).map((p) => (
+        <div key={p.id} className="rounded-lg border-2 border-primary bg-background p-3 shadow-xl">
+          <div className="flex items-center gap-2 text-sm font-bold"><PackageOpen className="size-4 text-primary" /> Lançar produto do lote · {p.loja_nome}</div>
+          <div className="mt-1 text-sm"><b>{p.solicitante_nome ?? "Vendedor"}</b> precisa vender <b>{p.titulo}</b>
+            <span className="text-muted-foreground"> · lote {p.lote_nome} · {fmtQtd(p.quantidade)} un.</span></div>
+          <div className="mt-1 text-xs text-muted-foreground">{p.pronto ? "Pronto: abra o lote e clique em Lançar no estoque." : "Abra o lote, confira o preço, aprove o produto e clique em Lançar no estoque."}</div>
+          {p.observacao && <div className="mt-1 text-xs italic text-muted-foreground">“{p.observacao}”</div>}
+          <div className="mt-2 flex items-center gap-2">
+            <Button size="sm" className="flex-1" asChild><Link to="/lotes/$id" params={{ id: p.lote_id }}><PackageOpen /> Abrir o lote</Link></Button>
+            <Button size="sm" variant="outline" className="text-destructive" disabled={ocupado === p.id} onClick={() => negar(p)}><X /> Negar</Button>
+          </div>
+        </div>
+      ))}
+      {pend.length > 2 && <div className="rounded bg-primary px-2 py-1 text-center text-xs font-semibold text-primary-foreground">+{pend.length - 2} pedido(s) para lançar</div>}
     </div>
   );
 }
