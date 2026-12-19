@@ -463,17 +463,17 @@ function DetalheLote() {
               {rodando ? (
                 <Button variant="outline" onClick={() => (pararRef.current = true)}><Square /> Parar robô</Button>
               ) : (
-                <Button onClick={iniciarRobo} disabled={!contagem.pendente}><Bot /> Buscar {contagem.pendente ?? 0} na fila</Button>
-              )}
-              {!rodando && (
-                <span className="flex items-center gap-1 rounded-md border border-primary/60 px-1">
-                  <Button variant="ghost" size="sm" title="Consulta oficial do Mercado Livre: não abre aba e usa o link da planilha. Sem preço no ML, entra o preço da planilha." onClick={iniciarOficial} disabled={!contagem.pendente}><Search /> Buscar sem abrir o site</Button>
-                  <select value={qtdOficial} onChange={(e) => setQtdOficial(e.target.value)} className="h-7 rounded border bg-background px-1 text-xs" aria-label="Quantos itens buscar">
-                    <option value="20">só 20 (teste)</option>
-                    <option value="200">200</option>
-                    <option value="0">todos</option>
-                  </select>
-                </span>
+                <>
+                  <span className="flex items-center gap-1">
+                    <Button title="Consulta oficial do Mercado Livre: não abre aba e usa o link da planilha. Sem preço no ML, entra o preço da planilha." onClick={iniciarOficial} disabled={!contagem.pendente}><Bot /> Buscar na fila</Button>
+                    <select value={qtdOficial} onChange={(e) => setQtdOficial(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" aria-label="Quantos itens buscar">
+                      <option value="20">só 20 (teste)</option>
+                      <option value="200">200</option>
+                      <option value="0">todos ({contagem.pendente ?? 0})</option>
+                    </select>
+                  </span>
+                  <Button variant="outline" size="sm" title="Abre a busca do site numa aba (traz o preço do ML). Depois de poucas buscas o Mercado Livre costuma pedir verificação." onClick={iniciarRobo} disabled={!contagem.pendente}><ExternalLink /> Buscar abrindo o site</Button>
+                </>
               )}
               {itens.some((i) => (i.status === "nao_encontrado" || i.status === "erro") && precoDaPlanilha(i) != null) && (
                 <Button variant="outline" size="sm" title="Nome, preço e custo da planilha, sem foto" onClick={usarPlanilha} disabled={rodando}><Check /> Não achados: usar a planilha</Button>

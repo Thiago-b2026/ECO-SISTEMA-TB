@@ -682,3 +682,5 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   link primeiro, 1 chamada por item, 20/200/todos. Exato do link + preço da planilha = Sucesso; parecido pelo nome = Similar. Sorteio de 24: 8 exatos, 10 parecidos, 6 fracos.
 - **Pelo link** (por item): mesma captura do avulso (extensão). **Não achados: usar a planilha**: nome, preço e custo, sem foto, vai para Sucesso.
 - Corrigido: a busca apagava a categoria da planilha (`camposDoCandidato`); categorias dos 21 itens já buscados devolvidas.
+- Teste real de 20 itens pela consulta oficial: 8 sucesso, 9 similar, 3 não achados, ~1 min, sem verificação. O usuário tinha clicado no botão antigo:
+  **Buscar na fila** (destaque) agora é a consulta oficial; a busca pela aba virou "Buscar abrindo o site" (secundário).
