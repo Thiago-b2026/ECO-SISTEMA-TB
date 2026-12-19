@@ -229,7 +229,8 @@ export function camposDoCandidato(c: Candidato, lote: Lote, cfg: ConfigArredonda
     foto_url: c.foto,
     titulo: c.titulo,
     marca: c.marca,
-    categoria: c.categoria_id,
+    // a categoria da planilha vale mais que o código do ML (antes era apagada na busca)
+    categoria: item?.link_planilha ? undefined : c.categoria_id,
     codigo_barras: c.gtin ?? undefined,
     preco_ml: c.preco,
     preco_ml_original: c.preco_original,
@@ -275,12 +276,15 @@ export function criarBuscador(abaSite: Window | null) {
  * Mesma regra do robô: nota nova, escolhe a melhor, 2ª busca pelo código do modelo, "não encontrado" não preenche produto.
  * Se a planilha trouxe o link do anúncio, usa os dois caminhos na ordem escolhida no lote (nome → link ou link → nome):
  * o segundo só entra quando o primeiro não bate. Erro VerificacaoML sobe para quem chamou.
+ * oficial = consulta oficial (API), sem a aba do site: começa pelo link (traz o produto exato) e não insiste por falta de preço
+ * (a API quase nunca informa; entra o preço da planilha).
  */
 export async function buscarItem(
   item: Pick<Item, "termo" | "titulo" | "codigo_barras" | "valor_planilha" | "link_planilha">,
   lote: Lote,
   cfg: ConfigArredondamento,
   buscar: (tipo: TipoBusca, valor: string) => Promise<Candidato[]>,
+  oficial = false,
 ): Promise<Record<string, unknown>> {
   const termo = item.termo ?? item.titulo;
   const tipo: TipoBusca = item.codigo_barras && /^\d{8,14}$/.test(item.codigo_barras) ? "ean" : "nome";
@@ -306,11 +310,14 @@ export async function buscarItem(
     return cs;
   }
   // Anúncio exato do link vem sem nota (100). Quando o ML não deixa ler o link, vêm parecidos pelo nome do link: ganham nota normal.
+  const exatos = new Set<string>();
   const porLink = async (): Promise<Candidato[]> =>
-    ordenar((await buscar("link", item.link_planilha!)).map((c) =>
-      ({ ...c, similaridade: c.similaridade == null ? 100 : notaSemelhanca(termo, c.titulo, c.preco, item.valor_planilha).nota })));
+    ordenar((await buscar("link", item.link_planilha!)).map((c) => {
+      if (c.similaridade == null) exatos.add(c.id);
+      return { ...c, similaridade: c.similaridade == null ? 100 : notaSemelhanca(termo, c.titulo, c.preco, item.valor_planilha).nota };
+    }));
 
-  const etapas = !item.link_planilha ? [porNome] : lote.ordem_busca === "link" ? [porLink, porNome] : [porNome, porLink];
+  const etapas = !item.link_planilha ? [porNome] : oficial || lote.ordem_busca === "link" ? [porLink, porNome] : [porNome, porLink];
   let cands: Candidato[] = [];
   let falha: unknown = null;
   for (const etapa of etapas) {
@@ -322,7 +329,7 @@ export async function buscarItem(
       falha = e; // um caminho falhou: tenta o outro
     }
     // bateu e tem preço: não precisa do outro caminho
-    if (cands[0]?.preco != null && (cands[0].similaridade ?? 0) >= lote.similaridade_min) break;
+    if (cands.length && (oficial || cands[0].preco != null) && (cands[0].similaridade ?? 0) >= lote.similaridade_min) break;
   }
   if (cands.length === 0 && falha) throw falha;
   cands = cands.slice(0, 5);
@@ -332,8 +339,8 @@ export async function buscarItem(
   const melhor = cands[0];
   const sim = melhor.similaridade ?? 0;
   let status: ItemStatus = tipo === "ean" && !item.link_planilha ? "sucesso" : situacaoPelaNota(sim, lote.similaridade_min);
-  // achou pelo link, mas o ML não informou o preço: entra o da planilha e fica para a pessoa conferir
-  if (status === "sucesso" && item.link_planilha && melhor.preco == null) status = "similar";
+  // o ML não informou o preço: entra o da planilha. Produto EXATO do link = sucesso; só parecido pelo nome = a pessoa confere
+  if (status === "sucesso" && item.link_planilha && melhor.preco == null && !(exatos.has(melhor.id) && precoDaPlanilha(item) != null)) status = "similar";
   if (status === "nao_encontrado") return { status, similaridade: sim, candidatos: cands, ...vazio };
   return { ...camposDoCandidato({ ...melhor, similaridade: sim }, lote, cfg, item), titulo: melhor.titulo, status, candidatos: cands };
 }
@@ -345,11 +352,14 @@ export async function processarFila(
   parar: () => boolean,
   /** Aba do robô (extensão 1.1+): busca na página de BUSCA do site, como o robô do PrecificaLote. Sem ela: catálogo (API). */
   abaSite: Window | null = null,
+  /** oficial: consulta oficial, sem abrir o site · limite: só os primeiros N da fila (para testar) */
+  opcoes: { oficial?: boolean; limite?: number } = {},
 ): Promise<{ feitos: number; erros: number; aviso?: string; viaSite: number }> {
   const { buscar, viaSite } = criarBuscador(abaSite);
-  const pendentes = await fetchAllRows<Item>(() =>
-    supabase.from("lote_itens").select("*").eq("lote_id", lote.id).eq("status", "pendente").order("created_at"),
+  const fila = await fetchAllRows<Item>(() =>
+    supabase.from("lote_itens").select("*").eq("lote_id", lote.id).eq("status", "pendente").order("created_at").order("id"),
   );
+  const pendentes = opcoes.limite ? fila.slice(0, opcoes.limite) : fila;
   let feitos = 0;
   let erros = 0;
   aoProgredir(0, pendentes.length);
@@ -357,7 +367,7 @@ export async function processarFila(
     if (parar()) break;
     let patch: Record<string, unknown>;
     try {
-      patch = await buscarItem(item, lote, cfg, buscar);
+      patch = await buscarItem(item, lote, cfg, buscar, opcoes.oficial);
     } catch (e) {
       // ML pediu verificação na aba do robô: para tudo (o item continua na fila) e avisa
       if (e instanceof VerificacaoML) return { feitos, erros, aviso: e.message, viaSite: viaSite() };
@@ -369,6 +379,18 @@ export async function processarFila(
     aoProgredir(feitos, pendentes.length);
   }
   return { feitos, erros, viaSite: viaSite() };
+}
+
+/** Itens não achados no ML: entra o que veio na planilha (nome, preço e custo), sem foto. Devolve quantos mudaram. */
+export async function usarDadosDaPlanilha(itens: Item[]): Promise<number> {
+  const alvo = itens.filter((i) => (i.status === "nao_encontrado" || i.status === "erro") && precoDaPlanilha(i) != null);
+  for (let k = 0; k < alvo.length; k += 20) {
+    const rs = await Promise.all(alvo.slice(k, k + 20).map((i) =>
+      supabase.from("lote_itens").update({ status: "sucesso", similaridade: null, titulo: i.termo ?? i.titulo, preco_venda: precoDaPlanilha(i) }).eq("id", i.id)));
+    const erro = rs.find((r) => r.error)?.error;
+    if (erro) throw new Error(erro.message);
+  }
+  return alvo.length;
 }
 
 async function buscarComEspera(tipo: TipoBusca, valor: string): Promise<Candidato[]> {

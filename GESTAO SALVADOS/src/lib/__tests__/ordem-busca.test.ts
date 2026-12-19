@@ -42,17 +42,34 @@ describe("robô: nome ou link primeiro", () => {
     const a = await rodar(item, lote("link"), { link: [cand("P", "Geladeira Consul", 900, 90)] });
     expect(a.r).toMatchObject({ status: "nao_encontrado", ml_id: null });
     const b = await rodar(item, lote("link"), { link: [cand("L", "Cafeteira", null)] });
-    expect(b.r).toMatchObject({ ml_id: "L", status: "similar" });
+    expect(b.r).toMatchObject({ ml_id: "L", status: "sucesso", preco_venda: 100 }); // produto exato do link + preço da planilha
   });
   it("sem preço no ML: usa o valor da planilha, sem desconto; com preço no ML, vale o ML", async () => {
     const a = await rodar(item, lote("link"), { link: [cand("L", "Cafeteira", null)] });
-    expect(a.r).toMatchObject({ preco_ml: null, preco_venda: 100, custo_unit: 35, status: "similar" });
+    expect(a.r).toMatchObject({ preco_ml: null, preco_venda: 100, custo_unit: 35, status: "sucesso" });
     const b = await rodar({ ...item, valor_planilha: 0 }, lote("link"), { link: [cand("L", "Cafeteira", null)] });
     expect(b.r.preco_venda).toBeNull();
     const c = await rodar({ ...item, link_planilha: null }, lote(), { nome: [cand("N", certo.titulo, null)] });
     expect(c.r.preco_venda).toBeNull();
     const d = await rodar(item, lote(), { nome: [certo] });
     expect(d.r.preco_venda).not.toBe(100);
+  });
+  it("consulta oficial: link primeiro, não insiste por falta de preço, e parecido pelo nome fica para conferir", async () => {
+    const roda = async (resp: Partial<Record<TipoBusca, Candidato[]>>) => {
+      const ordem: TipoBusca[] = [];
+      const r = await buscarItem(item, lote("nome"), ARREDONDAMENTO_PADRAO, async (t) => { ordem.push(t); return resp[t] ?? []; }, true);
+      return { ordem, r };
+    };
+    const exato = await roda({ link: [cand("L", "Cafeteira elétrica preta", null)] });
+    expect(exato.ordem).toEqual(["link"]);
+    expect(exato.r).toMatchObject({ ml_id: "L", status: "sucesso", preco_venda: 100, custo_unit: 35 });
+    expect(exato.r.categoria).toBeUndefined(); // não apaga a categoria da planilha
+    const parecido = await roda({ link: [cand("P", "Cafeteira Mondial Dolce Arome 18 xícaras", null, 90)] });
+    expect(parecido.ordem).toEqual(["link"]);
+    expect(parecido.r).toMatchObject({ ml_id: "P", status: "similar", preco_venda: 100 });
+    const fraco = await roda({ link: [cand("X", "Geladeira Consul", null, 90)] });
+    expect(fraco.ordem).toEqual(["link", "nome"]);
+    expect(fraco.r).toMatchObject({ status: "nao_encontrado", ml_id: null });
   });
   it("sem link na planilha: igual a antes (só nome), e erro sobe", async () => {
     const semLink = { ...item, link_planilha: null };

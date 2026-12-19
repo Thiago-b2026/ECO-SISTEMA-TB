@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import {
-  camposDoCandidato, carregarConfig, carregarLote, excluirLoteConfirmando, limpar, OCORRENCIA_LABEL, precoDaPlanilha, processarFila, STATUS_ITEM_LABEL, STATUS_LOTE_LABEL,
+  camposDoCandidato, carregarConfig, carregarLote, excluirLoteConfirmando, limpar, OCORRENCIA_LABEL, precoDaPlanilha, processarFila, usarDadosDaPlanilha, STATUS_ITEM_LABEL, STATUS_LOTE_LABEL,
   type Candidato, type Item, type ItemStatus, type Lote, type LoteStatus, type Ocorrencia, type Pallet,
 } from "@/lib/lotes";
 import { ARREDONDAMENTO_PADRAO, custoPercentual, lerNumero, margem, precoSugerido, type ConfigArredondamento } from "@/lib/precificacao";
@@ -25,7 +25,7 @@ import { GraficosLote } from "@/components/lotes/graficos-lote";
 import { ArrowRightLeft, BarChart3, ImagePlus, Printer, Scissors, Share2, ShieldAlert } from "lucide-react";
 import { EtiquetasDialog } from "@/components/etiquetas-dialog";
 import { linhaNaoEhProduto } from "@/lib/similaridade";
-import { abrirAbaRobo, extensaoBuscaSite, versaoExtensao } from "@/lib/captura-ml";
+import { abrirAbaRobo, candidatoDaCaptura, capturarPeloNavegador, extensaoBuscaSite, extensaoInstalada, versaoExtensao } from "@/lib/captura-ml";
 import { EditarItemDialog } from "@/components/lotes/editar-item-dialog";
 import { Pencil } from "lucide-react";
 import { useLoja } from "@/lib/loja";
@@ -83,6 +83,7 @@ function DetalheLote() {
   const [progresso, setProgresso] = useState({ feitos: 0, total: 0 });
   const pararRef = useRef(false);
   const [viaSite, setViaSite] = useState(false);
+  const [qtdOficial, setQtdOficial] = useState("20");
 
   async function recarregar(silencioso = false) {
     if (!silencioso) setCarregando(true);
@@ -239,6 +240,44 @@ function DetalheLote() {
     }
     toast.success("Lote excluído.");
     navigate({ to: "/produtos", search: { aba: "lotes" } });
+  }
+
+  async function iniciarOficial() {
+    pararRef.current = false;
+    setViaSite(false);
+    setRodando(true);
+    try {
+      const r = await processarFila(lote!, cfg, (feitos, total) => setProgresso({ feitos, total }), () => pararRef.current, null, { oficial: true, limite: Number(qtdOficial) || undefined });
+      toast.success(`Busca terminou: ${r.feitos} itens${r.erros ? `, ${r.erros} com erro` : ""}. Confira os Similares antes de aprovar.`, { duration: 10000 });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setRodando(false);
+      recarregar(true);
+    }
+  }
+
+  async function usarPlanilha() {
+    const alvo = itens.filter((i) => (i.status === "nao_encontrado" || i.status === "erro") && precoDaPlanilha(i) != null);
+    if (!alvo.length) return toast.info("Nenhum item não encontrado com preço na planilha.");
+    if (!window.confirm(`Usar o nome, o preço e o custo da planilha em ${alvo.length} item(ns) não encontrado(s)? Eles ficam SEM FOTO e vão para Sucesso, prontos para você aprovar.`)) return;
+    try {
+      toast.success(`${await usarDadosDaPlanilha(alvo)} itens com os dados da planilha.`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    recarregar(true);
+  }
+
+  /** Um item só, do mesmo jeito do produto avulso: abre o anúncio do link e a extensão lê foto, nome e preço. */
+  async function buscarPeloLink(item: Item) {
+    try {
+      const c = candidatoDaCaptura(await capturarPeloNavegador(item.link_planilha!));
+      await atualizarItem(item, limpar({ ...camposDoCandidato(c, lote!, cfg, item), status: "sucesso" as ItemStatus, candidatos: [c] }) as Partial<Item>);
+      toast.success("Anúncio lido pelo link.");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
   }
 
   async function iniciarRobo() {
@@ -426,6 +465,19 @@ function DetalheLote() {
               ) : (
                 <Button onClick={iniciarRobo} disabled={!contagem.pendente}><Bot /> Buscar {contagem.pendente ?? 0} na fila</Button>
               )}
+              {!rodando && (
+                <span className="flex items-center gap-1 rounded-md border border-primary/60 px-1">
+                  <Button variant="ghost" size="sm" title="Consulta oficial do Mercado Livre: não abre aba e usa o link da planilha. Sem preço no ML, entra o preço da planilha." onClick={iniciarOficial} disabled={!contagem.pendente}><Search /> Buscar sem abrir o site</Button>
+                  <select value={qtdOficial} onChange={(e) => setQtdOficial(e.target.value)} className="h-7 rounded border bg-background px-1 text-xs" aria-label="Quantos itens buscar">
+                    <option value="20">só 20 (teste)</option>
+                    <option value="200">200</option>
+                    <option value="0">todos</option>
+                  </select>
+                </span>
+              )}
+              {itens.some((i) => (i.status === "nao_encontrado" || i.status === "erro") && precoDaPlanilha(i) != null) && (
+                <Button variant="outline" size="sm" title="Nome, preço e custo da planilha, sem foto" onClick={usarPlanilha} disabled={rodando}><Check /> Não achados: usar a planilha</Button>
+              )}
               <Button variant="outline" size="sm" onClick={() => emMassa(["sucesso"], "aprovado", "Aprovar os {n} itens com Sucesso?")}><Check /> Aprovar sucessos</Button>
               <Button variant="outline" size="sm" onClick={() => emMassa(["nao_encontrado", "erro"], "pendente", "Mandar {n} itens (não encontrados/erro) de volta para a fila?")}><RotateCcw /> Reprocessar</Button>
               <Button variant="outline" size="sm" title="Busca de novo todos os itens ainda não aprovados (com a regra nova de semelhança)" onClick={() => emMassa(["sucesso", "similar", "nao_encontrado", "erro"], "pendente", "Refazer a busca de {n} itens ainda NÃO aprovados? (os aprovados ficam como estão; depois clique em Buscar na fila)")}><RotateCcw /> Refazer busca</Button>
@@ -449,7 +501,7 @@ function DetalheLote() {
           {rodando && (
             <div className="space-y-1">
               <div className="text-sm">
-                Robô buscando no Mercado Livre{viaSite ? " pela busca do site (aba do robô aberta — não feche)" : " pelo catálogo"}… {progresso.feitos}/{progresso.total} — mantenha esta tela aberta.
+                Robô buscando no Mercado Livre{viaSite ? " pela busca do site (aba do robô aberta — não feche)" : " pela consulta oficial"}… {progresso.feitos}/{progresso.total} — mantenha esta tela aberta.
               </div>
               <div className="h-2 rounded bg-muted"><div className="h-2 rounded bg-primary transition-all" style={{ width: `${progresso.total ? (progresso.feitos / progresso.total) * 100 : 0}%` }} /></div>
             </div>
@@ -519,6 +571,7 @@ function DetalheLote() {
                   onImprimir={() => imprimirItens([i])}
                   onEditar={() => setEditando(i)}
                   onEscolher={(c) => escolherCandidato(i, c)}
+                  onLink={i.link_planilha && extensaoInstalada() && !rodando && ["pendente", "similar", "nao_encontrado", "erro"].includes(i.status) ? () => void buscarPeloLink(i) : undefined}
                   palletNome={palletNome}
                 />
               ))}
@@ -562,6 +615,7 @@ interface LinhaProps {
   onImprimir: () => void;
   onEditar: () => void;
   onEscolher: (c: Candidato) => void;
+  onLink?: () => void;
   palletNome: (id: string | null) => string;
 }
 
@@ -581,7 +635,7 @@ function motivoFora(i: Item): string | null {
   return falta.length ? `falta ${falta.join(" e ")}` : "pronto, falta clicar em Lançar no estoque";
 }
 
-function LinhaItem({ item: i, lote, pallets, verCusto, aberto, onAbrir, onAtualizar, onExcluir, onEscolher, onDesmembrar, onAvaria, onCompartilhar, onImprimir, onEditar }: LinhaProps) {
+function LinhaItem({ item: i, lote, pallets, verCusto, aberto, onAbrir, onAtualizar, onExcluir, onEscolher, onDesmembrar, onAvaria, onCompartilhar, onImprimir, onEditar, onLink }: LinhaProps) {
   const [venda, setVenda] = useState(i.preco_venda != null ? String(i.preco_venda) : "");
   useEffect(() => setVenda(i.preco_venda != null ? String(i.preco_venda) : ""), [i.preco_venda]);
   const [custoTxt, setCustoTxt] = useState(i.custo_unit != null ? String(i.custo_unit) : "");
@@ -612,6 +666,7 @@ function LinhaItem({ item: i, lote, pallets, verCusto, aberto, onAbrir, onAtuali
             <Button type="button" size="sm" variant="outline" className={BOTAO} title="Editar custo, preços e dados do produto" onClick={onEditar}><Pencil className="size-3.5" /> Editar</Button>
             <Button type="button" size="sm" variant="outline" className={cn(BOTAO, impressas > 0 && corImpresso)} title={`Imprimir etiqueta${impressas > 0 ? ` (${impressas}/${i.quantidade} impressos)` : ""}`} onClick={onImprimir}><Printer className={cn("size-3.5", corImpresso)} /> Etiqueta</Button>
             <Button type="button" size="sm" variant="outline" className={cn(BOTAO, "text-success")} title="Compartilhar (post para WhatsApp)" onClick={onCompartilhar}><Share2 className="size-3.5" /> Compartilhar</Button>
+            {onLink && <Button type="button" size="sm" variant="outline" className={cn(BOTAO, "text-primary")} title="Abre o anúncio do link da planilha e traz foto, nome e preço (como no produto avulso)" onClick={onLink}><ExternalLink className="size-3.5" /> Pelo link</Button>}
           </div>
         </td>
         <td className={cn(CELULA, "xl:text-right")}>

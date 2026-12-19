@@ -676,3 +676,9 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - Migration 0063 APLICADA: ação especial `vendas.editar_hora` (grupo Caixa, desligada até o admin marcar) e `finalizar_venda` com `_hora` opcional (HH:MM, sempre hoje, nunca futuro).
   Campo **Hora da venda** no PDV (`pdv-tela.tsx`), vale só para uma venda. `created_at` guarda a hora real; Vendas e notas mostra "Lançada no sistema em…".
 - É temporário: o usuário vai desmarcar a permissão quando o estoque estiver em ordem.
+
+## Sessão 19/12/2026 (cont.) — Lote: busca sem abrir o site
+- O ML passou a pedir verificação após poucas buscas na aba do robô (não contornamos). Alternativa: **Buscar sem abrir o site** = consulta oficial (`ml-buscar`),
+  link primeiro, 1 chamada por item, 20/200/todos. Exato do link + preço da planilha = Sucesso; parecido pelo nome = Similar. Sorteio de 24: 8 exatos, 10 parecidos, 6 fracos.
+- **Pelo link** (por item): mesma captura do avulso (extensão). **Não achados: usar a planilha**: nome, preço e custo, sem foto, vai para Sucesso.
+- Corrigido: a busca apagava a categoria da planilha (`camposDoCandidato`); categorias dos 21 itens já buscados devolvidas.
