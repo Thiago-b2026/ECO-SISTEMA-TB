@@ -6,6 +6,7 @@ import { routeTree } from "./routeTree.gen";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import "./styles.css";
 import { vigiarVersaoNova } from "@/lib/versao";
+import { TelaErro } from "@/components/tela-erro";
 
 // avisa quando sair versão nova (sem isso, a aba aberta continua com o código antigo)
 vigiarVersaoNova();
@@ -17,6 +18,7 @@ const router = createRouter({
   // Preenchido pelo <App> com o estado real de login antes da primeira navegação
   context: { auth: undefined! },
   defaultPreload: "intent",
+  defaultErrorComponent: TelaErro,
 });
 
 declare module "@tanstack/react-router" {

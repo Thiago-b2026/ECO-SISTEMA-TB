@@ -663,3 +663,11 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   duplicar/somar quando o LOTE RICARDO for lançado; lote TESTEE (Monte Sinai) talvez seja só teste.
 - LOTE OUTUBRO ABERTURA PALETES criado no **Monte Sinai** com desconto 0% (robô rodando; perguntado se a loja e o desconto estão certos, sem resposta).
 - **Em aberto:** sem preço no ML, usar o Valor Unit da planilha? (sugerido, sem resposta).
+
+## Sessão 19/12/2026 (cont.) — Preço da planilha e tela "Something went wrong!"
+- Decidido: LOTE OUTUBRO ABERTURA PALETES fica no Monte Sinai, desconto 0%.
+- Sem preço no ML (e planilha com link do anúncio): preço de venda = Valor Unit da planilha, sem desconto nem arredondamento (`precoDaPlanilha` em `lotes.ts`);
+  item fica Similar e a tela mostra "preço da planilha". Os 2 itens já buscados sem preço foram preenchidos.
+- Erro "Failed to fetch dynamically imported module": quem abre o site no meio da troca de versão recebe 404 e o Chrome guarda (assets são `immutable`), nem F5 resolve.
+  `src/lib/recuperar-carga.ts` + `src/components/tela-erro.tsx` (defaultErrorComponent) renovam os arquivos e recarregam sozinhos (máx. 1x por minuto).
+  Ao conferir uma publicação, só abrir o site DEPOIS do "success" da Vercel.

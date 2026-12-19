@@ -44,6 +44,16 @@ describe("robô: nome ou link primeiro", () => {
     const b = await rodar(item, lote("link"), { link: [cand("L", "Cafeteira", null)] });
     expect(b.r).toMatchObject({ ml_id: "L", status: "similar" });
   });
+  it("sem preço no ML: usa o valor da planilha, sem desconto; com preço no ML, vale o ML", async () => {
+    const a = await rodar(item, lote("link"), { link: [cand("L", "Cafeteira", null)] });
+    expect(a.r).toMatchObject({ preco_ml: null, preco_venda: 100, custo_unit: 35, status: "similar" });
+    const b = await rodar({ ...item, valor_planilha: 0 }, lote("link"), { link: [cand("L", "Cafeteira", null)] });
+    expect(b.r.preco_venda).toBeNull();
+    const c = await rodar({ ...item, link_planilha: null }, lote(), { nome: [cand("N", certo.titulo, null)] });
+    expect(c.r.preco_venda).toBeNull();
+    const d = await rodar(item, lote(), { nome: [certo] });
+    expect(d.r.preco_venda).not.toBe(100);
+  });
   it("sem link na planilha: igual a antes (só nome), e erro sobe", async () => {
     const semLink = { ...item, link_planilha: null };
     expect((await rodar(semLink, lote("link"), { nome: [certo] })).ordem).toEqual(["nome"]);

@@ -211,9 +211,17 @@ export async function buscarMLComAviso(tipo: TipoBusca, valor: string, limite = 
   return { candidatos: (data?.candidatos ?? []) as Candidato[], aviso: (data?.aviso as string | null) ?? null };
 }
 
+/**
+ * Preço de venda quando o ML não informa o preço: o Valor Unit da planilha, sem desconto nem arredondamento.
+ * Só no modelo de planilha com o link do anúncio (nas outras, o valor pode não ser preço de venda).
+ */
+export function precoDaPlanilha(item: Pick<Item, "valor_planilha" | "link_planilha">): number | null {
+  return item.link_planilha && Number(item.valor_planilha) > 0 ? Number(item.valor_planilha) : null;
+}
+
 /** Campos do item calculados a partir do candidato escolhido e da regra do lote. */
-export function camposDoCandidato(c: Candidato, lote: Lote, cfg: ConfigArredondamento, valorPlanilha?: number | null) {
-  const precoRef = valorPlanilha ?? c.preco;
+export function camposDoCandidato(c: Candidato, lote: Lote, cfg: ConfigArredondamento, item?: Pick<Item, "valor_planilha" | "link_planilha">) {
+  const precoRef = item?.valor_planilha ?? c.preco;
   return {
     ml_id: c.id,
     ml_tipo: c.tipo,
@@ -226,7 +234,7 @@ export function camposDoCandidato(c: Candidato, lote: Lote, cfg: ConfigArredonda
     preco_ml: c.preco,
     preco_ml_original: c.preco_original,
     similaridade: c.similaridade,
-    preco_venda: precoSugerido(c.preco, lote.perc_desconto, cfg),
+    preco_venda: precoSugerido(c.preco, lote.perc_desconto, cfg) ?? (item ? precoDaPlanilha(item) : null),
     custo_unit: lote.rateio === "percentual" ? custoPercentual(precoRef, lote.perc_custo) : undefined,
   };
 }
@@ -324,10 +332,10 @@ export async function buscarItem(
   const melhor = cands[0];
   const sim = melhor.similaridade ?? 0;
   let status: ItemStatus = tipo === "ean" && !item.link_planilha ? "sucesso" : situacaoPelaNota(sim, lote.similaridade_min);
-  // achou pelo link, mas o ML não informou o preço: fica para a pessoa conferir
+  // achou pelo link, mas o ML não informou o preço: entra o da planilha e fica para a pessoa conferir
   if (status === "sucesso" && item.link_planilha && melhor.preco == null) status = "similar";
   if (status === "nao_encontrado") return { status, similaridade: sim, candidatos: cands, ...vazio };
-  return { ...camposDoCandidato({ ...melhor, similaridade: sim }, lote, cfg, item.valor_planilha), titulo: melhor.titulo, status, candidatos: cands };
+  return { ...camposDoCandidato({ ...melhor, similaridade: sim }, lote, cfg, item), titulo: melhor.titulo, status, candidatos: cands };
 }
 
 export async function processarFila(

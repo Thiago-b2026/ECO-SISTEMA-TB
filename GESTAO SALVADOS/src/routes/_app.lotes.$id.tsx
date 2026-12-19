@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import {
-  camposDoCandidato, carregarConfig, carregarLote, excluirLoteConfirmando, limpar, OCORRENCIA_LABEL, processarFila, STATUS_ITEM_LABEL, STATUS_LOTE_LABEL,
+  camposDoCandidato, carregarConfig, carregarLote, excluirLoteConfirmando, limpar, OCORRENCIA_LABEL, precoDaPlanilha, processarFila, STATUS_ITEM_LABEL, STATUS_LOTE_LABEL,
   type Candidato, type Item, type ItemStatus, type Lote, type LoteStatus, type Ocorrencia, type Pallet,
 } from "@/lib/lotes";
 import { ARREDONDAMENTO_PADRAO, custoPercentual, lerNumero, margem, precoSugerido, type ConfigArredondamento } from "@/lib/precificacao";
@@ -183,7 +183,7 @@ function DetalheLote() {
   }
 
   async function escolherCandidato(item: Item, c: Candidato) {
-    const patch = limpar({ ...camposDoCandidato(c, lote!, cfg, item.valor_planilha), status: "aprovado" as ItemStatus });
+    const patch = limpar({ ...camposDoCandidato(c, lote!, cfg, item), status: "aprovado" as ItemStatus });
     await atualizarItem(item, patch as Partial<Item>);
     setAberto(null);
   }
@@ -667,6 +667,7 @@ function LinhaItem({ item: i, lote, pallets, verCusto, aberto, onAbrir, onAtuali
             />
           </div>
           {i.preco_ml != null && <div className="text-[11px] text-muted-foreground">sug. {fmtBRL(precoSugerido(i.preco_ml, lote.perc_desconto) ?? 0)}</div>}
+          {i.preco_ml == null && i.preco_venda != null && i.preco_venda === precoDaPlanilha(i) && <div className="text-[11px] font-medium text-warning-foreground" title="O Mercado Livre não informou o preço; entrou o valor da planilha">preço da planilha</div>}
         </td>
         <td className={cn(CELULA, "xl:text-right", m != null && m < 0 && "text-destructive")}><Rotulo>Margem</Rotulo>{verCusto && m != null ? `${m}%` : verCusto ? "—" : "•••"}</td>
         <td className={CELULA}>
