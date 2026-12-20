@@ -3,7 +3,7 @@
 //  - Transferir vários: marca os produtos (dá para filtrar pelo lote), escolhe a loja e manda numa transferência só;
 //  - Botão "Transferências": as que chegaram para confirmar o recebimento (e as enviadas, para cancelar).
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, ArrowRightLeft, Boxes, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2, Search, Send, X } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Boxes, Copy, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2, Search, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
@@ -21,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Exportar } from "@/components/exportar";
 import { EstoqueProdutoDialog, type ProdutoEstoque } from "@/components/estoque-produto-dialog";
 import { PaginaTransferencias } from "@/routes/_app.transferencias";
+import { RepetidosDialog } from "@/components/repetidos-dialog";
 
 interface Linha extends ProdutoEstoque { foto_url: string | null; grade: string; ativo: boolean; lote_id: string | null }
 
@@ -48,6 +49,7 @@ export function PaginaEstoque() {
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const [transferir, setTransferir] = useState(false);
   const [verTransf, setVerTransf] = useState(false);
+  const [verRepetidos, setVerRepetidos] = useState(false);
   const [aReceber, setAReceber] = useState(0);
   // paginação (lembra quantos por página no aparelho)
   const [porPagina, setPorPagina] = useState<number>(() => Number(localStorage.getItem("estoque.porPagina")) || 50);
@@ -121,6 +123,10 @@ export function PaginaEstoque() {
           <p className="text-sm text-muted-foreground">Só o que está aqui aparece no PDV. Produto de lote entra pelo botão "Lançar no estoque" dentro do lote.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {podeEstoque && (
+            <Button variant="outline" onClick={() => (filtroLoja ? setVerRepetidos(true) : toast.info("Escolha a loja em \"Loja atual\" no menu."))}
+              title="Cadastros que parecem o mesmo produto escrito diferente: juntar ou marcar que são diferentes"><Copy /> Possíveis repetidos</Button>
+          )}
           {podeTransferir && (
             <Button variant="outline" onClick={() => setVerTransf(true)}>
               <ArrowRightLeft /> Transferências
@@ -245,6 +251,10 @@ export function PaginaEstoque() {
       {transferir && filtroLoja && (
         <TransferirMarcadosDialog origem={filtroLoja} nomeOrigem={nomeLoja(filtroLoja)} produtos={selecionados}
           onClose={() => setTransferir(false)} onFeito={() => { setMarcados(new Set()); carregar(); }} />
+      )}
+      {verRepetidos && filtroLoja && (
+        <RepetidosDialog lojaId={filtroLoja} nomeLoja={nomeLoja(filtroLoja)} podeJuntar={podeInativar && ajustar}
+          onClose={() => setVerRepetidos(false)} onFeito={carregar} />
       )}
       <Dialog open={verTransf} onOpenChange={(v) => { setVerTransf(v); if (!v) carregar(); }}>
         <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">

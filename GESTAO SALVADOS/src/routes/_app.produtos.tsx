@@ -8,7 +8,7 @@ import { useLoja } from "@/lib/loja";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { fmtBRL } from "@/lib/format";
 import { lerNumero } from "@/lib/precificacao";
-import { acharDuplicado, acharParecidos, TEXTO_MOTIVO } from "@/lib/duplicados";
+import { acharDuplicado, acharParecidos, MOTIVOS_OUTRO_PRODUTO, TEXTO_MOTIVO } from "@/lib/duplicados";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -356,20 +356,23 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
     if (c.preco != null) setPreco(String(c.preco).replace(".", ","));
     if (c.gtin && !ean) setEan(c.gtin.replace(/\D/g, ""));
   }
-  /** Nome parecido com outro produto: só cadastra se a pessoa confirmar que é outro produto. */
-  const [confirmoOutro, setConfirmoOutro] = useState(false);
+  /** Nome parecido com outro produto: só cadastra se a pessoa disser POR QUE é outro produto (fica gravado). */
+  const [motivoOutro, setMotivoOutro] = useState("");
+  const [motivoTexto, setMotivoTexto] = useState("");
+  const motivoFinal = motivoOutro === "Outro motivo" ? motivoTexto.trim() : motivoOutro;
+  const confirmoOutro = !!motivoFinal;
   const [salvando, setSalvando] = useState(false);
   // Trava de duplicado: produtos ativos desta loja
-  const [existentes, setExistentes] = useState<{ id: string; sku: string; titulo: string; codigo_barras: string | null; estoque_atual: number }[]>([]);
+  const [existentes, setExistentes] = useState<{ id: string; sku: string; titulo: string; codigo_barras: string | null; estoque_atual: number; ml_link: string | null }[]>([]);
   useEffect(() => {
     if (!lojaId) return;
-    fetchAllRows<{ id: string; sku: string; titulo: string; codigo_barras: string | null; estoque_atual: number }>(() =>
-      supabase.from("produtos").select("id, sku, titulo, codigo_barras, estoque_atual").eq("loja_id", lojaId).eq("ativo", true).order("id"),
+    fetchAllRows<{ id: string; sku: string; titulo: string; codigo_barras: string | null; estoque_atual: number; ml_link: string | null }>(() =>
+      supabase.from("produtos").select("id, sku, titulo, codigo_barras, estoque_atual, ml_link").eq("loja_id", lojaId).eq("ativo", true).order("id"),
     ).then(setExistentes).catch(() => setExistentes([]));
   }, [lojaId]);
   const achado = titulo.trim() || ean ? acharDuplicado(existentes, { titulo, codigo_barras: ean }) : null;
-  const parecidos = !achado ? acharParecidos(existentes, { titulo }) : [];
-  useEffect(() => setConfirmoOutro(false), [titulo]);
+  const parecidos = !achado ? acharParecidos(existentes, { titulo, codigo_barras: ean, ml_link: ml?.link ?? null }) : [];
+  useEffect(() => { setMotivoOutro(""); setMotivoTexto(""); }, [titulo]);
 
   async function entradaNoExistente(alvo?: { id: string; sku: string }) {
     const item = alvo ?? achado?.item;
@@ -388,13 +391,14 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
   async function salvar() {
     if (!lojaId) return toast.error("Escolha uma loja no menu.");
     if (achado) return toast.error(`Produto já cadastrado (${achado.item.sku}). Dê entrada no existente ou mude o nome.`);
-    if (parecidos.length && !confirmoOutro) return toast.error("Existe produto parecido. Dê entrada nele ou marque \"É outro produto\".");
+    if (parecidos.length && !confirmoOutro) return toast.error("Existe produto parecido. Dê entrada nele ou diga por que é outro produto.");
     setSalvando(true);
     const { error } = await supabase.rpc("criar_produto", {
       _loja_id: lojaId, _titulo: titulo, _preco: lerNumero(preco), _quantidade: lerNumero(qtd) ?? 0,
       _codigo_barras: ean || null, _categoria: null, _custo: custo ? lerNumero(custo) : null, _grade: grade,
       _forma: "avulso", _marca: ml?.marca ?? null, _foto_url: ml?.foto ?? null, _ml_link: ml?.link ?? null,
       _preco_de: ml?.preco_original != null && ml.preco_original > (ml.preco ?? 0) ? ml.preco_original : null,
+      _motivo_parecido: parecidos.length ? `${motivoFinal} (parecido com ${parecidos.map((x) => x.sku).join(", ")})` : null,
     });
     setSalvando(false);
     if (error) return toast.error(error.message);
@@ -434,10 +438,16 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
                   </li>
                 ))}
               </ul>
-              <label className="flex items-center gap-2 text-xs font-medium">
-                <input type="checkbox" checked={confirmoOutro} onChange={(e) => setConfirmoOutro(e.target.checked)} className="size-4 accent-primary" />
-                É outro produto (outra cor, tamanho, modelo…), cadastrar mesmo assim
-              </label>
+              <div className="space-y-1 border-t border-warning/40 pt-2">
+                <div className="text-xs font-medium">É outro produto? Diga o porquê para cadastrar (fica registrado com o seu nome):</div>
+                <div className="flex flex-wrap gap-1">
+                  {MOTIVOS_OUTRO_PRODUTO.map((m) => (
+                    <button key={m} type="button" onClick={() => setMotivoOutro(motivoOutro === m ? "" : m)}
+                      className={cn("rounded-full border px-2 py-0.5 text-xs font-semibold", motivoOutro === m ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted")}>{m}</button>
+                  ))}
+                </div>
+                {motivoOutro === "Outro motivo" && <Input value={motivoTexto} onChange={(e) => setMotivoTexto(e.target.value)} placeholder="Escreva o motivo" className="h-8 text-xs" autoFocus />}
+              </div>
             </div>
           )}
           {achado && (

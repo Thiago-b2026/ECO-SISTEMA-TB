@@ -12,6 +12,7 @@ import {
 } from "@/lib/importar-produtos";
 import type { Linha } from "@/lib/planilha";
 import { fmtBRL } from "@/lib/format";
+import { TEXTO_PARECIDO } from "@/lib/duplicados";
 import { lerNumero } from "@/lib/precificacao";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -19,10 +20,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
-const ROTULO: Record<ItemPrevia["situacao"], string> = { novo: "Novo", existe: "Já cadastrado", erro: "Erro" };
+const ROTULO: Record<ItemPrevia["situacao"], string> = { novo: "Novo", existe: "Já cadastrado", parecido: "Parecido", erro: "Erro" };
 const COR: Record<ItemPrevia["situacao"], string> = {
   novo: "bg-success/15 text-success",
   existe: "bg-warning/20 text-foreground",
+  parecido: "bg-orange-500/15 text-orange-700 dark:text-orange-300",
   erro: "bg-destructive/15 text-destructive",
 };
 
@@ -37,6 +39,8 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
   const [percCusto, setPercCusto] = useState("");
   const [reconhecida, setReconhecida] = useState(false);
   const [somar, setSomar] = useState(true);
+  /** linha parecida: "somar" no cadastro parecido ou "novo" (é outro produto). Sem escolha: quase certeza soma, o resto cria. */
+  const [decisao, setDecisao] = useState<Record<number, "somar" | "novo">>({});
   const [rodando, setRodando] = useState(false);
   const [feitos, setFeitos] = useState(0);
   const [falhas, setFalhas] = useState<{ linha: number; titulo: string; motivo: string }[]>([]);
@@ -45,7 +49,7 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
 
   useEffect(() => {
     fetchAllRows<Existente>(() =>
-      supabase.from("produtos").select("id, sku, titulo, codigo_barras, estoque_atual, preco_venda").eq("loja_id", lojaId).eq("ativo", true).order("id"),
+      supabase.from("produtos").select("id, sku, titulo, codigo_barras, estoque_atual, preco_venda, ml_link").eq("loja_id", lojaId).eq("ativo", true).order("id"),
     ).then(setExistentes);
   }, [lojaId]);
 
@@ -81,9 +85,14 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
     }
   }, [brutas, colunas, linhaInicial, percCusto, existentes]);
 
+  const escolhaDe = (p: ItemPrevia) => decisao[p.linha] ?? (p.parecido?.forte ? "somar" : "novo");
   const conta = useMemo(() => {
     const p = previa ?? [];
+    const par = p.filter((x) => x.situacao === "parecido");
     return {
+      parecidos: par.length,
+      parecidosSomar: par.filter((x) => escolhaDe(x) === "somar" && x.quantidade > 0).length,
+      parecidosNovos: par.filter((x) => escolhaDe(x) === "novo").length,
       novos: p.filter((x) => x.situacao === "novo").length,
       existem: p.filter((x) => x.situacao === "existe").length,
       somaveis: p.filter((x) => x.situacao === "existe" && x.quantidade > 0).length,
@@ -91,12 +100,12 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
       juntadas: p.reduce((t, x) => t + x.juntadas, 0),
       duplicados: duplicadosDaPrevia(p).length,
     };
-  }, [previa]);
-  const total = conta.novos + (somar ? conta.somaveis : 0);
+  }, [previa, decisao]);
+  const total = conta.novos + (somar ? conta.somaveis : 0) + conta.parecidosSomar + conta.parecidosNovos;
 
   async function importar() {
     if (!previa || total === 0) return;
-    if (!window.confirm(`Cadastrar ${conta.novos} produto(s) novo(s)${somar && conta.somaveis ? ` e somar o estoque de ${conta.somaveis} que já existem` : ""} em ${lojaNome ?? "esta loja"}?`)) return;
+    if (!window.confirm(`Cadastrar ${conta.novos + conta.parecidosNovos} produto(s) novo(s)${somar && conta.somaveis ? `, somar o estoque de ${conta.somaveis} que já existem` : ""}${conta.parecidosSomar ? ` e somar ${conta.parecidosSomar} no cadastro parecido` : ""} em ${lojaNome ?? "esta loja"}?`)) return;
     setRodando(true);
     setFeitos(0);
     const erros: { linha: number; titulo: string; motivo: string }[] = [];
@@ -104,16 +113,20 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
     let criados = 0;
     let somados = 0;
     for (const it of previa) {
-      if (it.situacao === "novo") {
+      const parecidoSomar = it.situacao === "parecido" && escolhaDe(it) === "somar";
+      if (it.situacao === "novo" || (it.situacao === "parecido" && !parecidoSomar)) {
         const { error } = await supabase.rpc("criar_produto", {
           _loja_id: lojaId, _titulo: it.titulo, _preco: it.preco, _quantidade: it.quantidade,
           _codigo_barras: it.codigo_barras, _categoria: it.categoria, _custo: it.custo, _grade: it.grade, _forma: "planilha", _ml_link: it.link,
+          _motivo_parecido: it.parecido ? `Importação de planilha: marcado como outro produto na prévia (parecido com ${it.parecido.item.sku})` : null,
         });
         if (error) erros.push({ linha: it.linha, titulo: it.titulo, motivo: error.message });
         else criados++;
-      } else if (it.situacao === "existe" && somar && it.quantidade > 0 && it.existente) {
+      } else if (((it.situacao === "existe" && somar) || parecidoSomar) && it.quantidade > 0 && (it.existente ?? it.parecido)) {
+        const alvo = (it.existente ?? it.parecido!.item);
         const { error } = await supabase.rpc("movimentar_estoque", {
-          _produto_id: it.existente.id, _tipo: "entrada", _quantidade: it.quantidade, _motivo: "Importação de planilha (produto já cadastrado)",
+          _produto_id: alvo.id, _tipo: "entrada", _quantidade: it.quantidade,
+          _motivo: parecidoSomar ? `Importação de planilha (somado no parecido: ${it.titulo})` : "Importação de planilha (produto já cadastrado)",
         });
         if (error) {
           erros.push({ linha: it.linha, titulo: it.titulo, motivo: error.message });
@@ -193,6 +206,7 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
                 <span className="rounded bg-muted px-2 py-1">{arquivo}</span>
                 <span className="rounded bg-success/15 px-2 py-1 font-semibold text-success">{conta.novos} novo(s)</span>
                 <span className="rounded bg-warning/20 px-2 py-1 font-semibold">{conta.existem} já cadastrado(s)</span>
+                {conta.parecidos > 0 && <span className="rounded bg-orange-500/15 px-2 py-1 font-semibold">{conta.parecidos} parecido(s): escolha na lista</span>}
                 {conta.erros > 0 && <span className="rounded bg-destructive/15 px-2 py-1 font-semibold text-destructive">{conta.erros} com erro (não entram)</span>}
                 {conta.juntadas > 0 && <span className="rounded bg-muted px-2 py-1">{conta.juntadas} linha(s) repetida(s) juntada(s), quantidade somada</span>}
                 {conta.duplicados > 0 && (
@@ -232,6 +246,19 @@ export function ImportarProdutosDialog({ lojaId, lojaNome, onClose, onFeito }: {
                             {p.situacao === "existe" && p.existente && `${p.existente.sku} · estoque ${Number(p.existente.estoque_atual)}${somar && p.quantidade > 0 ? ` → soma ${p.quantidade}` : ""}`}
                             {p.juntadas > 0 && ` · juntou ${p.juntadas} linha(s)`}
                           </div>
+                          {p.situacao === "parecido" && p.parecido && (
+                            <div className="mt-1 space-y-1 text-xs">
+                              <div>Com <b>{p.parecido.item.titulo}</b> · {p.parecido.item.sku} · estoque {Number(p.parecido.item.estoque_atual)} · {TEXTO_PARECIDO[p.parecido.motivo]}</div>
+                              <div className="inline-flex rounded border p-0.5">
+                                {(["somar", "novo"] as const).map((d) => (
+                                  <button key={d} type="button" disabled={rodando} onClick={() => setDecisao((x) => ({ ...x, [p.linha]: d }))}
+                                    className={cn("rounded px-2 py-0.5 font-semibold", escolhaDe(p) === d ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>
+                                    {d === "somar" ? (p.quantidade > 0 ? `Somar ${p.quantidade} neste` : "É este (não cria)") : "É outro, criar novo"}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ))}

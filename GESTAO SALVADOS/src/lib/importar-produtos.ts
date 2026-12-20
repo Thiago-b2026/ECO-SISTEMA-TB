@@ -1,7 +1,7 @@
 // Cadastro de produtos em lote por planilha (tela Produtos → Cadastro).
 // O modelo é o mesmo da planilha de lote (Pallet, Qtd, Condição, Descrição, Valor Unit…), mais o código de barras no fim.
 import { colunaParaIndice, custoPercentual, lerNumero } from "@/lib/precificacao";
-import { acharDuplicado, normalizarNome, unificarLinhas, type Comparavel } from "@/lib/duplicados";
+import { acharDuplicado, indiceParecidos, normalizarNome, unificarLinhas, type Comparavel, type Parecido } from "@/lib/duplicados";
 import type { Linha } from "@/lib/planilha";
 
 /**
@@ -70,12 +70,14 @@ export interface LinhaImportada {
   erro: string | null;
 }
 
-export interface Existente extends Comparavel { id: string; sku: string; estoque_atual: number; preco_venda?: number | null }
+export interface Existente extends Comparavel { id: string; sku: string; estoque_atual: number; preco_venda?: number | null; ml_link?: string | null }
 
 export interface ItemPrevia extends LinhaImportada {
-  /** "novo" = cria; "existe" = já tem na loja (soma a quantidade, se marcado); "erro" = não importa */
-  situacao: "novo" | "existe" | "erro";
+  /** "novo" = cria; "existe" = já tem na loja (soma a quantidade, se marcado); "parecido" = a pessoa escolhe somar ou criar; "erro" = não importa */
+  situacao: "novo" | "existe" | "parecido" | "erro";
   existente?: Existente;
+  /** nome parecido com um cadastro da loja (mesmo anúncio, modelo ou quase as mesmas palavras) */
+  parecido?: Parecido<Existente>;
   /** linhas da planilha juntadas nesta (mesmo produto repetido) */
   juntadas: number;
 }
@@ -162,6 +164,7 @@ export function montarPrevia(linhas: LinhaImportada[], existentes: Existente[]):
   const comErro = linhas.filter((l) => l.erro);
   const validas = linhas.filter((l) => !l.erro);
   const { linhas: unicas } = unificarLinhas(validas);
+  const acharParecido = indiceParecidos(existentes);
   const out: ItemPrevia[] = unicas.map((u) => {
     // quantas outras linhas da planilha foram juntadas neste item (mesma grade e mesmo código de barras ou nome)
     const iguais = validas.filter((v) => v.grade === u.grade && (
@@ -170,7 +173,10 @@ export function montarPrevia(linhas: LinhaImportada[], existentes: Existente[]):
     const achado = acharDuplicado(existentes, { titulo: u.titulo, codigo_barras: u.codigo_barras });
     return achado
       ? { ...u, situacao: "existe" as const, existente: achado.item, juntadas }
-      : { ...u, situacao: "novo" as const, juntadas };
+      : (() => {
+          const par = acharParecido({ titulo: u.titulo, codigo_barras: u.codigo_barras, ml_link: u.link })[0];
+          return par ? { ...u, situacao: "parecido" as const, parecido: par, juntadas } : { ...u, situacao: "novo" as const, juntadas };
+        })();
   });
   return [...out, ...comErro.map((l) => ({ ...l, situacao: "erro" as const, juntadas: 0 }))].sort((a, b) => a.linha - b.linha);
 }

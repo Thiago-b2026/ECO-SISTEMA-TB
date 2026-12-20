@@ -27,6 +27,7 @@ import { EtiquetasDialog } from "@/components/etiquetas-dialog";
 import { linhaNaoEhProduto } from "@/lib/similaridade";
 import { abrirAbaRobo, candidatoDaCaptura, capturarPeloNavegador, extensaoBuscaSite, extensaoInstalada, versaoExtensao } from "@/lib/captura-ml";
 import { EditarItemDialog } from "@/components/lotes/editar-item-dialog";
+import { ConferirLancamentoDialog, montarConferencia, type Conferencia } from "@/components/lotes/conferir-lancamento-dialog";
 import { Pencil } from "lucide-react";
 import { useLoja } from "@/lib/loja";
 import type { DadosEtiqueta } from "@/lib/etiquetas";
@@ -80,6 +81,8 @@ function DetalheLote() {
   const { lojas } = useLoja();
   // robô
   const [rodando, setRodando] = useState(false);
+  /** conferência antes de lançar: itens parecidos com produto que já existe na loja */
+  const [conferir, setConferir] = useState<Conferencia[] | null>(null);
   const [progresso, setProgresso] = useState({ feitos: 0, total: 0 });
   const pararRef = useRef(false);
   const [viaSite, setViaSite] = useState(false);
@@ -217,16 +220,33 @@ function DetalheLote() {
     recarregar(true);
   }
 
+  /** Antes de lançar: confere os itens parecidos com produto que já existe na loja (somar neste ou criar novo). */
   async function lancarEstoque() {
-    const aprovados = itens.filter((i) => i.status === "aprovado" && (i.ocorrencia == null || i.ocorrencia === "avaria_parcial") && (i.preco_venda ?? 0) > 0).length;
-    if (aprovados === 0) return toast.info("Nenhum item aprovado com preço para lançar. Aprove os itens primeiro.");
-    if (!window.confirm(`Lançar os itens APROVADOS deste lote no estoque da loja? (até ${aprovados} produtos; os que já foram lançados são ignorados. Produto que já existe na loja — mesmo código de barras ou nome — recebe a quantidade em vez de virar outro cadastro.)`)) return;
+    const prontos = itens.filter((i) => i.status === "aprovado" && (i.ocorrencia == null || i.ocorrencia === "avaria_parcial") && (i.preco_venda ?? 0) > 0 && !i.lancado_produto_id);
+    if (prontos.length === 0) return toast.info("Nenhum item aprovado com preço para lançar. Aprove os itens primeiro.");
+    const aviso = toast.loading("Conferindo produtos parecidos no estoque da loja…");
+    try {
+      const lista = await montarConferencia(lote!.loja_id, prontos.map((i) => ({
+        id: i.id, titulo: i.titulo, codigo_barras: i.codigo_barras, ml_link: i.ml_link, quantidade: i.quantidade, preco_venda: i.preco_venda, foto_url: i.foto_url,
+      })));
+      toast.dismiss(aviso);
+      if (lista.length) return setConferir(lista);
+    } catch (e) {
+      toast.dismiss(aviso);
+      // conferência falhou: segue como antes (o banco ainda soma nome igual e código de barras igual)
+      toast.warning("Não deu para conferir os parecidos: " + (e as Error).message);
+    }
+    if (!window.confirm(`Lançar os itens APROVADOS deste lote no estoque da loja? (até ${prontos.length} produtos; os que já foram lançados são ignorados. Produto que já existe na loja — mesmo código de barras ou nome — recebe a quantidade em vez de virar outro cadastro.)`)) return;
+    await executarLancamento({});
+  }
+
+  async function executarLancamento(vinculos: Record<string, string>) {
     // o banco lança em partes (limite de 8 s do site): repete até não restar nenhum
     let novos = 0;
     let somados = 0;
     const aviso = toast.loading("Lançando no estoque… não feche a tela.");
     for (;;) {
-      const { data, error } = await supabase.rpc("lancar_lote_estoque", { _lote_id: lote!.id });
+      const { data, error } = await supabase.rpc("lancar_lote_estoque", { _lote_id: lote!.id, _vinculos: vinculos });
       if (error) {
         toast.dismiss(aviso);
         const feitos = novos + somados;
@@ -605,6 +625,10 @@ function DetalheLote() {
       {avaria && <AvariaDialog item={avaria} onClose={() => setAvaria(null)} onFeito={() => recarregar(true)} />}
       {verPallets && <PalletsDialog lote={lote} pallets={pallets} itens={itens} onClose={() => setVerPallets(false)} onSalvo={() => recarregar(true)} />}
       {transferir && <TransferirLoteDialog lote={lote} itens={itens} pallets={pallets} onClose={() => setTransferir(false)} onFeito={() => recarregar(true)} />}
+      {conferir && (
+        <ConferirLancamentoDialog lista={conferir} onCancelar={() => setConferir(null)}
+          onLancar={async (v) => { await executarLancamento(v); setConferir(null); }} />
+      )}
       {lote.tipo === "manual" && (
         <InserirProdutoDialog open={inserir} onOpenChange={setInserir} lote={lote} cfg={cfg} pallets={pallets} itens={itens} onInserido={() => recarregar(true)} />
       )}
