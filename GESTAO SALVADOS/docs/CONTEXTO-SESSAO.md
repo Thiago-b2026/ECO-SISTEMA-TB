@@ -689,3 +689,6 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - Conferir Similar um por um tomava muito tempo. Consulta oficial agora faz 5 buscas juntas (60 itens em 20 s, sem erro) e cada item já sai **Sucesso**:
   exato do link = nome e foto do ML; parecido >= 85 (`NOTA_FOTO`) = foto do ML com nome e preço da planilha; abaixo disso = só planilha, sem foto (`fecharPelaPlanilha`).
 - **Resolver o resto pela planilha**: o mesmo para os que já estavam Similar/Não encontrado/Erro. **Pelo link** também aparece em Sucesso sem foto.
+- LOTE OUTUBRO (Monte Sinai): busca terminou sem erro (1.525 sucesso, aprovados pelo usuário). O usuário confirmou que os repetidos do estoque vieram deste lote:
+  14 itens ligados ao cadastro avulso (`lancado_produto_id`), entrando só a diferença (Faca +43, Forma N18 +7). Chaleira Atacama fica para somar normal (veio de outro lote).
+  Vários avulsos têm mais unidades que o lote (C-30, L-99, Creatina, Interruptor, VSP-40, Wanke): falta o usuário contar.
