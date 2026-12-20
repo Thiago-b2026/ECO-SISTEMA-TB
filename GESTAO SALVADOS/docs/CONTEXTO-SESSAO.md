@@ -695,3 +695,6 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - **Lançar no estoque não gravava lote grande**: limite de 8 s do site, e 1.548 itens levavam ~80 s (cancelava tudo). Migration **0064** (aplicada): índices hash por nome
   normalizado e código de barras + `lancar_lote_estoque` em partes de até 4 s, devolvendo `restam`; a tela repete até acabar. Ensaio: ~3 s, 2.811 un.
   Próxima migration: 0065. Falta o usuário clicar em Lançar de novo e conferirmos as quantidades.
+- **LOTE OUTUBRO lançado e conferido** (20/12): 1.548 itens, 2.811 un., sem erro, negativo ou duplicado; saldo = movimentos em todos os produtos da Monte Sinai.
+  Suspeitas para o usuário resolver: 196 dos 394 avulsos entraram com quantidade redonda (20, 30, 50, 100...), parece estimativa, precisa contar; A100552 com 23,64 un.
+  (cadastrado 28,64); C-30 em dois cadastros (58 a 119,90 e 59 a 85,00); Kit 2 Filtros Ap-35 com custo 22,62 acima do preço 20,99.
