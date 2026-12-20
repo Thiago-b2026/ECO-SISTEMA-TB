@@ -22,9 +22,9 @@ function AbrirFrente() {
         <div className="mx-auto size-16 rounded-2xl bg-primary grid place-items-center"><ShoppingCart className="size-8 text-primary-foreground" /></div>
         <div>
           <h1 className="text-2xl font-bold">Frente de loja</h1>
-          <p className="text-sm text-muted-foreground">{loja ? `Loja ${loja.nome}` : "Escolha uma loja em \"Loja atual\" no menu antes de abrir."}</p>
+          <p className="text-sm text-muted-foreground">{loja?.deposito ? `${loja.nome} não vende: escolha uma loja em "Loja atual". O produto do depósito vai para a loja por transferência.` : loja ? `Loja ${loja.nome}` : "Escolha uma loja em \"Loja atual\" no menu antes de abrir."}</p>
         </div>
-        <Button className="w-full h-14 text-lg" disabled={!filtroLoja} onClick={abrirJanelaFrente}><ExternalLink /> Abrir frente de loja</Button>
+        <Button className="w-full h-14 text-lg" disabled={!filtroLoja || !!loja?.deposito} onClick={abrirJanelaFrente}><ExternalLink /> Abrir frente de loja</Button>
         <p className="text-xs text-muted-foreground flex items-center justify-center gap-1">
           <MonitorSmartphone className="size-4" /> Abre numa janela só do caixa: abertura, vendas, sangria, suprimento e fechamento, com impressão dos comprovantes.
         </p>

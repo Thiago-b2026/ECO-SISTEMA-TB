@@ -11,14 +11,31 @@ import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
-export interface ProdutoLoja { id: string; sku: string; titulo: string; codigo_barras: string | null; estoque_atual: number; preco_venda: number; ml_link: string | null; foto_url: string | null }
+export interface ProdutoLoja {
+  id: string; sku: string; titulo: string; codigo_barras: string | null; estoque_atual: number; preco_venda: number; ml_link: string | null; foto_url: string | null;
+  loja_id?: string; catalogo_id?: string;
+  /** nome do local quando o cadastro está em OUTRA loja/depósito (usar = criar a ficha aqui, com o mesmo cadastro) */
+  outro_local?: string | null;
+}
 export interface ItemLancar { id: string; titulo: string; codigo_barras: string | null; ml_link: string | null; quantidade: number; preco_venda: number | null; foto_url: string | null }
 export interface Conferencia { item: ItemLancar; opcoes: Parecido<ProdutoLoja>[] }
 
-/** Produtos ativos da loja e, para cada item a lançar, os parecidos (sem os que o banco já soma sozinho). */
+/**
+ * Cadastro único: compara com os produtos ativos de TODOS os locais (um por cadastro, de preferência a ficha desta loja).
+ * Igual (nome ou código de barras) o banco já resolve sozinho; parecido vai para a conferência.
+ */
 export async function montarConferencia(lojaId: string, itens: ItemLancar[]): Promise<Conferencia[]> {
-  const produtos = await fetchAllRows<ProdutoLoja>(() => supabase.from("produtos")
-    .select("id, sku, titulo, codigo_barras, estoque_atual, preco_venda, ml_link, foto_url").eq("loja_id", lojaId).eq("ativo", true).order("id"));
+  const todos = await fetchAllRows<ProdutoLoja & { lojas: { nome: string } | null }>(() => supabase.from("produtos")
+    .select("id, sku, titulo, codigo_barras, estoque_atual, preco_venda, ml_link, foto_url, loja_id, catalogo_id, lojas(nome)").eq("ativo", true).order("id"));
+  const porCadastro = new Map<string, ProdutoLoja>();
+  for (const p of todos) {
+    const k = p.catalogo_id ?? p.id;
+    const atual = porCadastro.get(k);
+    if (!atual || (p.loja_id === lojaId && atual.loja_id !== lojaId)) {
+      porCadastro.set(k, { ...p, outro_local: p.loja_id === lojaId ? null : p.lojas?.nome ?? "outro local" });
+    }
+  }
+  const produtos = [...porCadastro.values()];
   const achar = indiceParecidos(produtos);
   const out: Conferencia[] = [];
   for (const item of itens) {
@@ -89,8 +106,9 @@ export function ConferirLancamentoDialog({ lista, onCancelar, onLancar }: {
                       <input type="radio" name={item.id} className="size-4 accent-primary" checked={atual === o.item.id} onChange={() => setEscolha((e) => ({ ...e, [item.id]: o.item.id }))} />
                       {o.item.foto_url ? <img src={o.item.foto_url} alt="" className="size-8 shrink-0 rounded bg-white object-contain" /> : <div className="size-8 shrink-0 rounded bg-muted" />}
                       <span className="min-w-0 flex-1">
-                        <b>Somar neste:</b> {o.item.titulo}
+                        <b>{o.item.outro_local ? "Mesmo cadastro:" : "Somar neste:"}</b> {o.item.titulo}
                         <span className="block text-xs text-muted-foreground">
+                          {o.item.outro_local && <span className="font-semibold text-primary">está em {o.item.outro_local} (cria a ficha aqui, com o mesmo nome e preço) · </span>}
                           {o.item.sku} · estoque {Number(o.item.estoque_atual)} · {fmtBRL(Number(o.item.preco_venda))} ·{" "}
                           <span className={o.forte ? "font-semibold text-success" : ""}>{TEXTO_PARECIDO[o.motivo]}</span>
                         </span>
@@ -106,7 +124,7 @@ export function ConferirLancamentoDialog({ lista, onCancelar, onLancar }: {
             );
           })}
         </ul>
-        <p className="text-xs text-muted-foreground">Ao somar, o cadastro que já existe continua com o nome e o preço dele; só a quantidade entra (custo vira a média).</p>
+        <p className="text-xs text-muted-foreground">Ao somar, o cadastro que já existe continua com o nome e o preço dele; só a quantidade entra (custo vira a média). Cadastro de outro local: cria a ficha nesta loja ligada a ele (cadastro único).</p>
         <div className="sticky bottom-0 flex justify-end gap-2 bg-background pt-2">
           <Button variant="outline" onClick={onCancelar} disabled={rodando}>Cancelar</Button>
           <Button onClick={lancar} disabled={rodando}>{rodando ? <Loader2 className="animate-spin" /> : <PackageCheck />} Lançar no estoque</Button>

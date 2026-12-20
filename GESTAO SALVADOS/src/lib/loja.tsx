@@ -9,6 +9,8 @@ export interface Loja {
   nome: string;
   codigo: string | null;
   ativo: boolean;
+  /** Depósito: recebe lotes e cadastros, não vende (envia para as lojas por transferência) */
+  deposito?: boolean;
 }
 
 export const TODAS = "todas";

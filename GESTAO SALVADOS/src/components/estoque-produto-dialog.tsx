@@ -1,5 +1,5 @@
 // Janela "Estoque" do produto: tudo de estoque num lugar só.
-//  - Resumo: quanto tem, valor, o mesmo produto nas outras lojas, as últimas movimentações e Inativar (só com estoque zerado);
+//  - Resumo: quanto tem, valor, o mesmo produto nos outros locais (mesmo cadastro único), as últimas movimentações e Inativar (só com estoque zerado);
 //  - Histórico: TODAS as movimentações, com quem fez e o estoque depois de cada uma;
 //  - Entrada: chegou mercadoria (ou devolução de cliente) → soma;
 //  - Balanço: contou na prateleira → informa o número certo e o sistema acerta a diferença (para mais ou para menos);
@@ -42,7 +42,7 @@ export const TIPO_MOV: Record<string, string> = {
   cancelamento_venda: "Cancelamento de venda", transferencia_saida: "Transferência (saída)", transferencia_entrada: "Transferência (entrada)",
 };
 
-interface OutraLoja { id: string; loja_id: string; estoque_atual: number }
+interface OutraLoja { id: string; loja_id: string; estoque_atual: number; ativo?: boolean }
 
 /** aceita "−" do teclado do celular e espaço */
 const ler = (v: string) => lerNumero(v.replace(/[−–—]/g, "-").replace(/\s/g, ""));
@@ -130,18 +130,13 @@ export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjust
   useEffect(() => {
     void lerHistorico();
     supabase.rpc("lojas_ativas").then(({ data }) => setTodasLojas((data ?? []) as { id: string; nome: string }[]));
-    // o mesmo produto nas outras lojas: mesmo código de barras ou mesmo nome
+    // o mesmo produto nos outros locais (Depósito e lojas): as fichas do mesmo cadastro único
     (async () => {
-      const achados = new Map<string, OutraLoja>();
-      const ean = (produto.codigo_barras ?? "").replace(/\D/g, "");
-      if (ean.length >= 8) {
-        const { data } = await supabase.from("produtos").select("id, loja_id, estoque_atual").neq("loja_id", produto.loja_id).eq("ativo", true).eq("codigo_barras", produto.codigo_barras!);
-        for (const p of (data ?? []) as OutraLoja[]) achados.set(p.id, p);
-      }
-      const nome = produto.titulo.replace(/[%_]/g, "");
-      const { data } = await supabase.from("produtos").select("id, loja_id, estoque_atual").neq("loja_id", produto.loja_id).eq("ativo", true).ilike("titulo", nome);
-      for (const p of (data ?? []) as OutraLoja[]) achados.set(p.id, p);
-      setOutras([...achados.values()]);
+      const { data: eu } = await supabase.from("produtos").select("catalogo_id").eq("id", produto.id).maybeSingle();
+      const cat = (eu as { catalogo_id?: string } | null)?.catalogo_id;
+      if (!cat) return setOutras([]);
+      const { data } = await supabase.from("produtos").select("id, loja_id, estoque_atual, ativo").eq("catalogo_id", cat).neq("id", produto.id);
+      setOutras((data ?? []) as OutraLoja[]);
     })();
   }, [produto.id]);
 
@@ -255,8 +250,8 @@ export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjust
             </div>
             {outras.length > 0 && (
               <div className="rounded-md bg-muted/40 p-2 text-sm">
-                <div className="text-xs font-semibold text-muted-foreground">NAS OUTRAS LOJAS</div>
-                {outras.map((o) => <div key={o.id} className="flex justify-between"><span>{nomeLoja(o.loja_id)}</span><b>{fmtQtd(Number(o.estoque_atual))}{un}</b></div>)}
+                <div className="text-xs font-semibold text-muted-foreground">NOS OUTROS LOCAIS (mesmo cadastro)</div>
+                {outras.map((o) => <div key={o.id} className="flex justify-between"><span>{nomeLoja(o.loja_id)}{o.ativo === false && " (inativo)"}</span><b>{fmtQtd(Number(o.estoque_atual))}{un}</b></div>)}
               </div>
             )}
             <div>

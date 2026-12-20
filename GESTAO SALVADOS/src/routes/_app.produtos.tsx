@@ -340,6 +340,12 @@ function CadastroProdutos() {
   );
 }
 
+interface CadastroExistente {
+  id: string; sku: string; titulo: string; codigo_barras: string | null; estoque_atual: number; preco_venda: number; ml_link: string | null; loja_id: string;
+  /** nome do local quando a ficha é de outra loja/depósito */
+  local?: string | null;
+}
+
 function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onClose: () => void; onFeito: () => void }) {
   const [titulo, setTitulo] = useState("");
   const [preco, setPreco] = useState("");
@@ -362,16 +368,26 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
   const motivoFinal = motivoOutro === "Outro motivo" ? motivoTexto.trim() : motivoOutro;
   const confirmoOutro = !!motivoFinal;
   const [salvando, setSalvando] = useState(false);
-  // Trava de duplicado: produtos ativos desta loja
-  const [existentes, setExistentes] = useState<{ id: string; sku: string; titulo: string; codigo_barras: string | null; estoque_atual: number; ml_link: string | null }[]>([]);
+  // Trava de duplicado (cadastro único): produtos ativos de todos os locais, um por cadastro (de preferência a ficha desta loja)
+  const [existentes, setExistentes] = useState<CadastroExistente[]>([]);
   useEffect(() => {
     if (!lojaId) return;
-    fetchAllRows<{ id: string; sku: string; titulo: string; codigo_barras: string | null; estoque_atual: number; ml_link: string | null }>(() =>
-      supabase.from("produtos").select("id, sku, titulo, codigo_barras, estoque_atual, ml_link").eq("loja_id", lojaId).eq("ativo", true).order("id"),
-    ).then(setExistentes).catch(() => setExistentes([]));
+    fetchAllRows<CadastroExistente & { catalogo_id: string; lojas: { nome: string } | null }>(() =>
+      supabase.from("produtos").select("id, sku, titulo, codigo_barras, estoque_atual, preco_venda, ml_link, loja_id, catalogo_id, lojas(nome)").eq("ativo", true).order("id"),
+    ).then((todos) => {
+      const porCadastro = new Map<string, CadastroExistente>();
+      for (const p of todos) {
+        const atual = porCadastro.get(p.catalogo_id);
+        if (!atual || (p.loja_id === lojaId && atual.loja_id !== lojaId)) porCadastro.set(p.catalogo_id, { ...p, local: p.loja_id === lojaId ? null : p.lojas?.nome ?? "outro local" });
+      }
+      setExistentes([...porCadastro.values()]);
+    }).catch(() => setExistentes([]));
   }, [lojaId]);
-  const achado = titulo.trim() || ean ? acharDuplicado(existentes, { titulo, codigo_barras: ean }) : null;
-  const parecidos = !achado ? acharParecidos(existentes, { titulo, codigo_barras: ean, ml_link: ml?.link ?? null }) : [];
+  const desteLocal = existentes.filter((x) => !x.local);
+  const achado = titulo.trim() || ean ? acharDuplicado(desteLocal, { titulo, codigo_barras: ean }) : null;
+  // igual a um cadastro de OUTRO local: não é repetido, cria só a ficha desta loja ligada a ele
+  const achadoFora = !achado && (titulo.trim() || ean) ? acharDuplicado(existentes.filter((x) => x.local), { titulo, codigo_barras: ean }) : null;
+  const parecidos = !achado && !achadoFora ? acharParecidos(existentes, { titulo, codigo_barras: ean, ml_link: ml?.link ?? null }) : [];
   useEffect(() => { setMotivoOutro(""); setMotivoTexto(""); }, [titulo]);
 
   async function entradaNoExistente(alvo?: { id: string; sku: string }) {
@@ -384,6 +400,21 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
     setSalvando(false);
     if (error) return toast.error(error.message);
     toast.success(`Entrada feita em ${item.sku}. Estoque agora: ${data}`);
+    onFeito();
+    onClose();
+  }
+
+  /** Parecido de outro local: cria a ficha desta loja com o MESMO cadastro (nome igual = o banco liga sozinho). */
+  async function usarCadastro(alvo: CadastroExistente) {
+    if (!lojaId) return;
+    setSalvando(true);
+    const { error } = await supabase.rpc("criar_produto", {
+      _loja_id: lojaId, _titulo: alvo.titulo, _preco: Number(alvo.preco_venda), _quantidade: lerNumero(qtd) ?? 0,
+      _codigo_barras: alvo.codigo_barras, _custo: custo ? lerNumero(custo) : null, _grade: grade, _forma: "avulso",
+    });
+    setSalvando(false);
+    if (error) return toast.error(error.message);
+    toast.success(`Ficha criada nesta loja com o cadastro de ${alvo.local} (${alvo.sku}).`);
     onFeito();
     onClose();
   }
@@ -402,7 +433,7 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
     });
     setSalvando(false);
     if (error) return toast.error(error.message);
-    toast.success("Produto cadastrado.");
+    toast.success(achadoFora ? `Ficha criada com o cadastro de ${achadoFora.item.local} (mesmo nome e preço).` : "Produto cadastrado.");
     onFeito();
     onClose();
   }
@@ -429,12 +460,14 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
           </div>
           {parecidos.length > 0 && (
             <div className="space-y-2 rounded-md border border-warning bg-warning/15 p-2 text-sm">
-              <div className="font-semibold">⚠️ Já existe produto parecido nesta loja. Não é o mesmo?</div>
+              <div className="font-semibold">⚠️ Já existe produto parecido no cadastro. Não é o mesmo?</div>
               <ul className="space-y-1">
                 {parecidos.map((x) => (
                   <li key={x.id} className="flex items-center justify-between gap-2 text-xs">
-                    <span><b>{x.titulo}</b> · {x.sku} · estoque {Number(x.estoque_atual)}</span>
-                    <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => entradaNoExistente(x)} disabled={salvando}>Dar entrada neste</Button>
+                    <span><b>{x.titulo}</b> · {x.sku} · {x.local ? <>está em <b>{x.local}</b></> : <>estoque {Number(x.estoque_atual)}</>}</span>
+                    {x.local
+                      ? <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => usarCadastro(x)} disabled={salvando}>Usar este cadastro</Button>
+                      : <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => entradaNoExistente(x)} disabled={salvando}>Dar entrada neste</Button>}
                   </li>
                 ))}
               </ul>
@@ -448,6 +481,12 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
                 </div>
                 {motivoOutro === "Outro motivo" && <Input value={motivoTexto} onChange={(e) => setMotivoTexto(e.target.value)} placeholder="Escreva o motivo" className="h-8 text-xs" autoFocus />}
               </div>
+            </div>
+          )}
+          {achadoFora && (
+            <div className="rounded-md border border-primary bg-primary/10 p-2 text-xs">
+              <div className="font-semibold">Este produto já existe no cadastro único ({achadoFora.item.local} · {achadoFora.item.sku}).</div>
+              Ao cadastrar, cria só a ficha desta loja, com o mesmo nome e preço ({fmtBRL(Number(achadoFora.item.preco_venda))}). Não vira repetido.
             </div>
           )}
           {achado && (

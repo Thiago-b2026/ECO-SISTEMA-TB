@@ -2,8 +2,11 @@
 //  - Juntar: escolhe qual cadastro fica; o estoque do outro passa para ele (balanço com histórico nos dois) e o outro é inativado.
 //    As vendas antigas continuam no cadastro antigo. Banco: juntar_produtos.
 //  - Não são o mesmo: o par não aparece mais (produtos_nao_repetidos).
+//  - Entre lojas (cadastro único): o mesmo produto com cadastros diferentes em locais diferentes → "Mesmo produto" liga os dois
+//    ao mesmo cadastro (vincular_catalogo): nome e preço do escolhido; estoque e SKU de cada loja não mudam.
+// Cada cadastro mostra quem cadastrou, quando, de onde veio (lote, avulso, planilha) e em que local está o estoque.
 import { useEffect, useMemo, useState } from "react";
-import { Combine, Loader2, X } from "lucide-react";
+import { Combine, Link2, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { fetchAllRows } from "@/lib/fetch-all";
@@ -13,14 +16,22 @@ import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
-interface P { id: string; sku: string; titulo: string; codigo_barras: string | null; estoque_atual: number; preco_venda: number; ml_link: string | null; foto_url: string | null; created_at: string }
+interface P {
+  id: string; sku: string; titulo: string; codigo_barras: string | null; estoque_atual: number; preco_venda: number; ml_link: string | null; foto_url: string | null;
+  created_at: string; created_by: string | null; cadastro_origem: string | null; loja_id: string; catalogo_id: string;
+  lotes: { nome: string } | null; lojas: { nome: string } | null;
+}
+const ORIGEM: Record<string, string> = { avulso: "avulso", planilha: "planilha", lote: "lote" };
 const fmtQtd = (n: number) => Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const chave = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 export function RepetidosDialog({ lojaId, nomeLoja, podeJuntar, onClose, onFeito }: {
   lojaId: string; nomeLoja: string; podeJuntar: boolean; onClose: () => void; onFeito: () => void;
 }) {
+  /** "loja" = repetidos dentro desta loja (Juntar); "entre" = o mesmo produto com cadastros diferentes em locais diferentes (ligar) */
+  const [modo, setModo] = useState<"loja" | "entre">("loja");
   const [produtos, setProdutos] = useState<P[] | null>(null);
+  const [nomes, setNomes] = useState<Record<string, string>>({});
   const [ignorados, setIgnorados] = useState<Set<string>>(new Set());
   /** par → id do cadastro que FICA */
   const [fica, setFica] = useState<Record<string, string>>({});
@@ -28,8 +39,18 @@ export function RepetidosDialog({ lojaId, nomeLoja, podeJuntar, onClose, onFeito
 
   async function carregar() {
     try {
-      const ps = await fetchAllRows<P>(() => supabase.from("produtos")
-        .select("id, sku, titulo, codigo_barras, estoque_atual, preco_venda, ml_link, foto_url, created_at").eq("loja_id", lojaId).eq("ativo", true).order("id"));
+      setProdutos(null);
+      const ps = await fetchAllRows<P>(() => {
+        const q = supabase.from("produtos")
+          .select("id, sku, titulo, codigo_barras, estoque_atual, preco_venda, ml_link, foto_url, created_at, created_by, cadastro_origem, loja_id, catalogo_id, lotes(nome), lojas(nome)")
+          .eq("ativo", true).order("id");
+        return modo === "loja" ? q.eq("loja_id", lojaId) : q;
+      });
+      const ids = [...new Set(ps.map((p) => p.created_by).filter(Boolean))] as string[];
+      if (ids.length) {
+        const { data: pf } = await supabase.from("profiles").select("id, nome").in("id", ids);
+        setNomes(Object.fromEntries(((pf ?? []) as { id: string; nome: string | null }[]).map((x) => [x.id, x.nome ?? "—"])));
+      }
       const { data } = await supabase.from("produtos_nao_repetidos").select("a, b");
       setIgnorados(new Set(((data ?? []) as { a: string; b: string }[]).map((x) => chave(x.a, x.b))));
       setProdutos(ps);
@@ -38,9 +59,13 @@ export function RepetidosDialog({ lojaId, nomeLoja, podeJuntar, onClose, onFeito
       setProdutos([]);
     }
   }
-  useEffect(() => { void carregar(); }, [lojaId]);
+  useEffect(() => { void carregar(); }, [lojaId, modo]);
 
-  const pares = useMemo(() => (produtos ? paresRepetidos(produtos).filter((p) => !ignorados.has(chave(p.a.id, p.b.id))) : null), [produtos, ignorados]);
+  // entre lojas: só pares de locais diferentes, com cadastros diferentes, e pelo menos um deles nesta loja
+  const pares = useMemo(() => (produtos
+    ? paresRepetidos(produtos, { iguais: modo === "entre" }).filter((p) => !ignorados.has(chave(p.a.id, p.b.id)) && (modo === "loja"
+      || (p.a.loja_id !== p.b.loja_id && p.a.catalogo_id !== p.b.catalogo_id && (p.a.loja_id === lojaId || p.b.loja_id === lojaId))))
+    : null), [produtos, ignorados, modo, lojaId]);
   // fica, sem escolha: o que tem mais estoque; empate, o mais antigo
   const ficaDe = (a: P, b: P) => fica[chave(a.id, b.id)] ?? (Number(a.estoque_atual) !== Number(b.estoque_atual)
     ? (Number(a.estoque_atual) > Number(b.estoque_atual) ? a.id : b.id) : (a.created_at <= b.created_at ? a.id : b.id));
@@ -54,6 +79,20 @@ export function RepetidosDialog({ lojaId, nomeLoja, podeJuntar, onClose, onFeito
     setOcupado(null);
     if (error) return toast.error(error.message);
     toast.success(`Juntado. ${f.sku} agora tem ${fmtQtd(Number(data))} em estoque.`);
+    onFeito();
+    void carregar();
+  }
+
+  /** Entre lojas: liga o cadastro que SAI ao cadastro que FICA (nome, preço, foto do que fica). */
+  async function ligar(a: P, b: P) {
+    const f = ficaDe(a, b) === a.id ? a : b;
+    const s = f === a ? b : a;
+    if (!window.confirm(`Mesmo produto?\n\nCADASTRO QUE FICA: ${f.titulo} · ${fmtBRL(Number(f.preco_venda))} (${f.lojas?.nome})\nPASSA A USAR ELE: ${s.titulo} · ${fmtBRL(Number(s.preco_venda))} (${s.lojas?.nome})\n\nO nome e o preço de ${s.lojas?.nome} passam a ser os do cadastro que fica. O estoque, o SKU e o histórico de cada loja não mudam.`)) return;
+    setOcupado(chave(a.id, b.id));
+    const { error } = await supabase.rpc("vincular_catalogo", { _produto: s.id, _ao: f.id });
+    setOcupado(null);
+    if (error) return toast.error(error.message);
+    toast.success("Ligados ao mesmo cadastro.");
     onFeito();
     void carregar();
   }
@@ -72,9 +111,20 @@ export function RepetidosDialog({ lojaId, nomeLoja, podeJuntar, onClose, onFeito
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Possíveis repetidos · {nomeLoja}</DialogTitle>
+          <div className="inline-flex w-fit rounded-md border p-0.5 text-sm">
+            {([["loja", "Nesta loja"], ["entre", "Entre os locais"]] as const).map(([m, t]) => (
+              <button key={m} type="button" onClick={() => setModo(m)}
+                className={cn("rounded px-3 py-1 font-semibold", modo === m ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>{t}</button>
+            ))}
+          </div>
           <DialogDescription>
-            Cadastros que parecem o mesmo produto escrito diferente. Escolha qual <b>fica</b> e clique em <b>Juntar</b>: o estoque do outro passa para ele,
-            com registro no histórico, e o outro é inativado. Se forem produtos diferentes, clique em <b>Não são o mesmo</b>.
+            {modo === "loja" ? <>
+              Cadastros desta loja que parecem o mesmo produto escrito diferente. Escolha qual <b>fica</b> e clique em <b>Juntar</b>: o estoque do outro passa para ele,
+              com registro no histórico, e o outro é inativado. Se forem produtos diferentes, clique em <b>Não são o mesmo</b>.
+            </> : <>
+              O mesmo produto cadastrado de jeitos diferentes em locais diferentes (esta loja × Depósito e outras lojas). <b>Mesmo produto</b> liga os dois
+              ao cadastro que <b>fica</b> (nome e preço dele); o estoque de cada local continua no seu lugar.
+            </>}
           </DialogDescription>
         </DialogHeader>
         {pares == null ? <Loader2 className="animate-spin text-muted-foreground" /> : pares.length === 0 ? (
@@ -98,16 +148,21 @@ export function RepetidosDialog({ lojaId, nomeLoja, podeJuntar, onClose, onFeito
                           <span className="min-w-0">
                             <span className="block font-medium leading-snug">{p.titulo}</span>
                             <span className="block text-xs text-muted-foreground">
-                              {p.sku} · estoque <b className="text-foreground">{fmtQtd(Number(p.estoque_atual))}</b> · {fmtBRL(Number(p.preco_venda))} · desde {fmtDateOnly(p.created_at)}
+                              {p.sku} · {fmtBRL(Number(p.preco_venda))} · estoque <b className="text-foreground">{fmtQtd(Number(p.estoque_atual))}</b> em <b className="text-foreground">{p.lojas?.nome ?? "—"}</b>
                             </span>
-                            {podeJuntar && <span className={cn("text-xs font-bold", idFica === p.id ? "text-success" : "text-destructive")}>{idFica === p.id ? "FICA" : "SAI (inativa)"}</span>}
+                            <span className="block text-xs text-muted-foreground">
+                              Cadastrado por <b className="text-foreground">{p.created_by ? nomes[p.created_by] ?? "—" : "sistema"}</b> em {fmtDateOnly(p.created_at)}
+                              {" · "}{p.lotes?.nome ? <>lote <b className="text-foreground">{p.lotes.nome}</b></> : ORIGEM[p.cadastro_origem ?? ""] ?? "avulso"}
+                            </span>
+                            {podeJuntar && <span className={cn("text-xs font-bold", idFica === p.id ? "text-success" : "text-destructive")}>{idFica === p.id ? (modo === "loja" ? "FICA" : "CADASTRO QUE FICA") : modo === "loja" ? "SAI (inativa)" : "PASSA A USAR O OUTRO"}</span>}
                           </span>
                         </label>
                       ))}
                     </div>
                     <div className="mt-2 flex flex-wrap justify-end gap-2">
                       <Button size="sm" variant="outline" disabled={ocupado === k} onClick={() => naoSao(a, b)}><X /> Não são o mesmo</Button>
-                      {podeJuntar && <Button size="sm" disabled={ocupado === k} onClick={() => juntar(a, b)}>{ocupado === k ? <Loader2 className="animate-spin" /> : <Combine />} Juntar</Button>}
+                      {podeJuntar && modo === "loja" && <Button size="sm" disabled={ocupado === k} onClick={() => juntar(a, b)}>{ocupado === k ? <Loader2 className="animate-spin" /> : <Combine />} Juntar</Button>}
+                      {podeJuntar && modo === "entre" && <Button size="sm" disabled={ocupado === k} onClick={() => ligar(a, b)}>{ocupado === k ? <Loader2 className="animate-spin" /> : <Link2 />} Mesmo produto</Button>}
                     </div>
                   </li>
                 );

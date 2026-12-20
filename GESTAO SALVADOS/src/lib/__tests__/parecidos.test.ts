@@ -44,3 +44,11 @@ describe("medida não é código de modelo", () => {
     expect(compararProdutos({ titulo: "Aspirador de Pó Turbo Cycle, Mondial, 1100W - AP-36" }, { titulo: "Kit 2 Filtros Aspirador Pó Mondial Turbo Cycle Ap-35 Ap-36" })).toMatchObject({ forte: false, motivo: "modelo" });
   });
 });
+
+describe("entre lojas", () => {
+  it("nome igual só entra quando pedido", () => {
+    const l = [{ id: "1", titulo: "Ventilador Arno Turbo Force Vf42" }, { id: "2", titulo: "Ventilador Arno Turbo Force Vf42" }];
+    expect(paresRepetidos(l)).toHaveLength(0);
+    expect(paresRepetidos(l, { iguais: true })).toHaveLength(1);
+  });
+});

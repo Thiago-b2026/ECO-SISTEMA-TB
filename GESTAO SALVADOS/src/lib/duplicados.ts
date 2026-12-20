@@ -148,7 +148,8 @@ export function compararProdutos(a: ComparavelML, b: ComparavelML): { forte: boo
  * Índice para comparar muitos produtos rápido (lançar lote de 1.500 itens contra 3.000 cadastros).
  * Devolve uma função que lista os parecidos de um produto novo, do mais provável para o menos.
  */
-export function indiceParecidos<T extends ComparavelML>(lista: T[]) {
+/** iguais: também devolve nome igual (entre lojas é o caso principal; dentro da loja a trava de duplicado já cuida). */
+export function indiceParecidos<T extends ComparavelML>(lista: T[], opcoes: { iguais?: boolean } = {}) {
   const porPalavra = new Map<string, number[]>();
   const porAnuncio = new Map<string, number[]>();
   lista.forEach((x, i) => {
@@ -167,7 +168,7 @@ export function indiceParecidos<T extends ComparavelML>(lista: T[]) {
     for (const i of cand) {
       const x = lista[i];
       if (ignorar?.(x)) continue;
-      if (normalizarNome(x.titulo) === normalizarNome(novo.titulo)) continue; // igual: é a trava de duplicado que cuida
+      if (!opcoes.iguais && normalizarNome(x.titulo) === normalizarNome(novo.titulo)) continue; // igual: é a trava de duplicado que cuida
       const r = compararProdutos(novo, x);
       if (r) out.push({ item: x, ...r });
     }
@@ -176,8 +177,8 @@ export function indiceParecidos<T extends ComparavelML>(lista: T[]) {
 }
 
 /** Pares de cadastros que parecem o mesmo produto (para a tela "Possíveis repetidos"). */
-export function paresRepetidos<T extends ComparavelML & { id: string }>(lista: T[]): { a: T; b: T; forte: boolean; motivo: MotivoParecido; nota: number }[] {
-  const achar = indiceParecidos(lista);
+export function paresRepetidos<T extends ComparavelML & { id: string }>(lista: T[], opcoes: { iguais?: boolean } = {}): { a: T; b: T; forte: boolean; motivo: MotivoParecido; nota: number }[] {
+  const achar = indiceParecidos(lista, opcoes);
   const vistos = new Set<string>();
   const out: { a: T; b: T; forte: boolean; motivo: MotivoParecido; nota: number }[] = [];
   for (const a of lista) {

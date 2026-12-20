@@ -68,7 +68,7 @@ function Frente() {
         <Button size="sm" variant="ghost" className="text-sidebar-foreground hover:bg-sidebar-accent" onClick={signOut}><LogOut /> Sair</Button>
       </header>
       <main className="flex-1">
-        {precisaEscolher ? <EscolherEmpresa /> : filtroLoja ? <PermissoesProvider key={filtroLoja}><TravaPdv><PdvTela /></TravaPdv><AvisosFlutuantes /></PermissoesProvider> : <p className="p-6 text-sm text-muted-foreground">Escolha a loja no topo para começar.</p>}
+        {precisaEscolher ? <EscolherEmpresa /> : loja?.deposito ? <p className="p-6 text-sm text-muted-foreground">O <b>{loja.nome}</b> não vende. Escolha uma loja no topo (o produto do depósito vai para a loja por transferência).</p> : filtroLoja ? <PermissoesProvider key={filtroLoja}><TravaPdv><PdvTela /></TravaPdv><AvisosFlutuantes /></PermissoesProvider> : <p className="p-6 text-sm text-muted-foreground">Escolha a loja no topo para começar.</p>}
       </main>
     </div>
   );
