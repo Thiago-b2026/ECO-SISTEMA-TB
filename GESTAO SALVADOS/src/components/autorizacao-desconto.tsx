@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AvisoPedidosEstoque, AvisoPedidosLancamento } from "@/components/pedido-estoque";
 import { AvisoPedidosEdicao } from "@/components/editar-venda-dialog";
+import { AvisoPedidosPreco } from "@/components/pedido-preco";
 
 export interface PedidoAut { id: string; pct: number; status: "pendente" | "aprovada" | "negada" | "cancelada" | "usada" }
 
@@ -212,6 +213,7 @@ export function AvisosFlutuantes() {
       <AvisoPedidosEstoque />
       <AvisoPedidosLancamento />
       <AvisoPedidosEdicao />
+      <AvisoPedidosPreco />
     </div>
   );
 }

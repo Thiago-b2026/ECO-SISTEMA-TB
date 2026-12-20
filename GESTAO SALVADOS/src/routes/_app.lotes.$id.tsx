@@ -244,6 +244,8 @@ function DetalheLote() {
     // o banco lança em partes (limite de 8 s do site): repete até não restar nenhum
     let novos = 0;
     let somados = 0;
+    let subiram = 0;
+    let pedidosPreco = 0;
     const aviso = toast.loading("Lançando no estoque… não feche a tela.");
     for (;;) {
       const { data, error } = await supabase.rpc("lancar_lote_estoque", { _lote_id: lote!.id, _vinculos: vinculos });
@@ -254,7 +256,9 @@ function DetalheLote() {
         recarregar(true);
         return;
       }
-      const r = (data ?? {}) as { novos?: number; somados?: number; restam?: number };
+      const r = (data ?? {}) as { novos?: number; somados?: number; restam?: number; precos_subiram?: number; pedidos_preco?: number };
+      subiram += r.precos_subiram ?? 0;
+      pedidosPreco += r.pedidos_preco ?? 0;
       const parte = (r.novos ?? 0) + (r.somados ?? 0);
       novos += r.novos ?? 0;
       somados += r.somados ?? 0;
@@ -264,6 +268,8 @@ function DetalheLote() {
     toast.dismiss(aviso);
     if (novos + somados === 0) toast.info("Nada novo para lançar (já estavam no estoque).");
     else toast.success([novos ? `${novos} produto(s) novo(s) no estoque` : "", somados ? `${somados} somado(s) a produtos que já existiam` : ""].filter(Boolean).join(" · ") + ".");
+    if (subiram || pedidosPreco) toast.info([subiram ? `${subiram} preço(s) subiram para o preço do lote em todos os locais` : "",
+      pedidosPreco ? `${pedidosPreco} produto(s) vieram mais baratos: pedido de baixa de preço enviado para autorização` : ""].filter(Boolean).join(" · ") + ".", { duration: 12000 });
     recarregar(true);
   }
 

@@ -86,8 +86,20 @@ describe("inativar produto e balanço", () => {
     expect(ACOES_ESPECIAIS.some((a) => a.id === "produtos.inativar")).toBe(true);
     expect(ACOES_RESTRITAS).toContain("produtos.inativar");
     const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261220000065_inativar_produto_balanco.sql"), "utf8");
-    for (const a of ACOES_ESPECIAIS) expect(sql).toContain(`'${a.id}'`);
+    // a lista de ações permitidas no banco fica na migration mais nova que a recria
+    const lista = readFileSync(resolve(process.cwd(), "supabase/migrations/20261220000068_preco_cadastro_unico.sql"), "utf8");
+    for (const a of ACOES_ESPECIAIS) expect(lista).toContain(`'${a.id}'`);
     expect(sql).toContain("if new.estoque_atual <> 0 then");
     expect(sql).toContain("not public.pode_inativar_produto()");
+  });
+});
+
+describe("baixa de preço no cadastro único", () => {
+  it("flag restrita no editor e o banco: maior sobe, menor vira pedido", () => {
+    expect(ACOES_ESPECIAIS.some((a) => a.id === "produtos.autorizar_preco")).toBe(true);
+    expect(ACOES_RESTRITAS).toContain("produtos.autorizar_preco");
+    const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261220000068_preco_cadastro_unico.sql"), "utf8");
+    expect(sql).toContain("if _preco > _atual.preco_venda then");
+    expect(sql).toContain("if not (public.pode_autorizar_preco() and public.pode_ver_loja(pp.loja_id)) then");
   });
 });
