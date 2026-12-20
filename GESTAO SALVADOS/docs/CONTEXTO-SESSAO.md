@@ -709,3 +709,12 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   Aba Estoque → "Possíveis repetidos": `juntar_produtos(_fica,_sai)` (precisa inativar + ajustar estoque; move estoque com histórico e inativa o outro)
   e "Não são o mesmo" (`produtos_nao_repetidos`). Na publicação: Monte Sinai 73 pares (23 fortes), Eldorado 23. Próxima migration: 0067.
 - **Plano Cadastro único + Depósito** decidido em 20/12 (ver docs/PLANO-CADASTRO-UNICO.md). Próximo passo: Fase 1, aguardando o ok.
+- **Cadastro único – Fase 1** (migration **0067**, aplicada e publicada em 20/12): tabela `catalogo` + `produtos.catalogo_id` (not null; único por loja).
+  `produtos` = ficha do local (estoque, SKU, custo, histórico). Gatilho `produtos_catalogo_ins` liga ficha nova ao cadastro (mesmo SKU, EAN ou nome
+  de outro local) e copia nome/preço; `produtos_catalogo_sync` repete nome, código, foto, link, categoria, fiscal e PREÇO nas fichas irmãs.
+  `vincular_catalogo(_produto,_ao)` (precisa `pode_inativar_produto`). Loja nova **Depósito Salvados** (`lojas.deposito = true`, código DEP;
+  gerente e estoquista com acesso); `trg_trava_venda_deposito` bloqueia venda; PDV mostra aviso. `lancar_lote_estoque` aceita vínculo a cadastro de
+  outro local; `receber_transferencia` acha destino pelo cadastro. Migração: 3.009 cadastros para 3.015 fichas; 6 ligados entre lojas; Ventilador
+  Arno e Scanner com preços diferentes ficaram para "Possíveis repetidos → Entre os locais" (38 pares na Eldorado). Item de lote ligado a cadastro
+  existente fica com o preço do cadastro (imprimir etiqueta depois de lançar). Próximo: Fase 2 (enviar do Depósito / pedido pelo PDV), Fase 3
+  (variações). Próxima migration: 0068.
