@@ -718,3 +718,8 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   Arno e Scanner com preços diferentes ficaram para "Possíveis repetidos → Entre os locais" (38 pares na Eldorado). Item de lote ligado a cadastro
   existente fica com o preço do cadastro (imprimir etiqueta depois de lançar). Próximo: Fase 2 (enviar do Depósito / pedido pelo PDV), Fase 3
   (variações). Próxima migration: 0068.
+- **Preço no cadastro único** (migration **0068**, aplicada e publicada em 20/12): lote/cadastro com o mesmo produto e outro preço →
+  maior atualiza sozinho em todos os locais (`precos_alterados`; `checa_acoes` libera com `app.preco_auto`); menor vira `pedidos_preco`
+  (um pendente por cadastro) com aviso "Baixar preço?" (`AvisoPedidosPreco`, `pedidos_preco_painel`, `responder_pedido_preco`).
+  Flag nova restrita `produtos.autorizar_preco` (gerentes ganharam; admin sempre). Ensaio: estoquista/vendedor sem permissão; gerente aprovou e
+  baixou nos 3 locais. Próxima migration: 0069. Pendente: Fase 2 (enviar do Depósito / pedido pelo PDV) e Fase 3 (variações).
