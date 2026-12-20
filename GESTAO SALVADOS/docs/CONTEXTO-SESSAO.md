@@ -708,3 +708,4 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   Avulso: "É outro produto" pede motivo (gravado em `produtos.motivo_parecido`, aparece na Auditoria). Planilha: situação "Parecido" com escolha por linha.
   Aba Estoque → "Possíveis repetidos": `juntar_produtos(_fica,_sai)` (precisa inativar + ajustar estoque; move estoque com histórico e inativa o outro)
   e "Não são o mesmo" (`produtos_nao_repetidos`). Na publicação: Monte Sinai 73 pares (23 fortes), Eldorado 23. Próxima migration: 0067.
+- **Plano Cadastro único + Depósito** decidido em 20/12 (ver docs/PLANO-CADASTRO-UNICO.md). Próximo passo: Fase 1, aguardando o ok.
