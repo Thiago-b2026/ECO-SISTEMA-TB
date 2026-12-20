@@ -728,3 +728,8 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   recusam origem Depósito sem a flag; `pedidos_estoque_painel` só mostra pedidos do Depósito para quem tem. PDV: "No Depósito / em outras lojas"
   (já vinha de `estoque_outras_lojas`). Estoque com Depósito: "Enviar marcados para a loja"; janela do produto: aba "Enviar p/ loja".
   Próxima migration: 0070. Pendente: Fase 3 (variações número/cor/voltagem e campos por categoria).
+- **Parecidos no pedido e no envio** (migration **0070**, aplicada e publicada em 20/12): `palavras_produto`/`nota_parecido` (plural, "700 ML"=700ml,
+  voltagem diferente = 0); `parecidos_outros_locais` (PDV mostra etiqueta "parecido"); `parecidos_no_destino`/`parecidos_do_pedido` +
+  `ligar_para_transferir` (quem pode enviar daquela origem) → tela `src/components/mesmo-cadastro.tsx` "Usar o mesmo cadastro?" nos 3 envios
+  (marcados, aba "Enviar p/ loja", Transferir do pedido). `vincular_catalogo` agora chama `vincular_catalogo_interno` (fechada ao público).
+  Próxima migration: 0071. Pendente: Fase 3 (variações e campos por categoria).
