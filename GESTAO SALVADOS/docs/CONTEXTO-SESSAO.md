@@ -733,3 +733,8 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   `ligar_para_transferir` (quem pode enviar daquela origem) → tela `src/components/mesmo-cadastro.tsx` "Usar o mesmo cadastro?" nos 3 envios
   (marcados, aba "Enviar p/ loja", Transferir do pedido). `vincular_catalogo` agora chama `vincular_catalogo_interno` (fechada ao público).
   Próxima migration: 0071. Pendente: Fase 3 (variações e campos por categoria).
+- **Cadastro único – Fase 3** (migration **0071**, aplicada e publicada em 20/12): `categoria_campos` (campos por categoria, só admin altera;
+  cartão "Campos por categoria" na aba Mercadológico), `produto_grupos`, `catalogo.atributos`/`grupo_id`. Avulso: categoria obrigatória e,
+  se a categoria tem campos, lista de variações → `criar_produto_variacoes` (cada variação = produto com SKU/estoque, nome "Base 40 Preto").
+  Editar produto: `definir_atributos` cobra os obrigatórios. Lote/planilha/existentes ficam como estão. Front: `src/lib/categorias.ts`,
+  `src/components/variacoes-campos.tsx`, `src/components/campos-categoria-admin.tsx`. Próxima migration: 0072. As 3 fases do plano concluídas.
