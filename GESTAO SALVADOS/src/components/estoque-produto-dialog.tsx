@@ -21,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MesmoCadastroDialog, ligarAoDestino, parecidosNoDestino, type PerguntaMesmo, type ParecidoDestino } from "@/components/mesmo-cadastro";
 
 export interface ProdutoEstoque {
   id: string;
@@ -103,6 +104,7 @@ export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjust
   const [devolucao, setDevolucao] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [destino, setDestino] = useState("");
+  const [pergunta, setPergunta] = useState<PerguntaMesmo | null>(null);
   const [salvando, setSalvando] = useState(false);
 
   /** lê o estoque de agora (pode ter vendido desde que a lista abriu) e TODAS as movimentações */
@@ -163,19 +165,29 @@ export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjust
     onFeito(); onClose();
   }
 
+  async function transferirDeVez(ligar: ParecidoDestino[]) {
+    setSalvando(true);
+    const erroLigar = await ligarAoDestino(ligar);
+    if (erroLigar) { setSalvando(false); return toast.error(erroLigar); }
+    setPergunta(null);
+    const { data, error } = await supabase.rpc("enviar_transferencia", {
+      _origem: produto.loja_id, _destino: destino, _itens: [{ produto_id: produto.id, quantidade: q }], _obs: motivo,
+    });
+    setSalvando(false);
+    if (error) return toast.error(error.message);
+    toast.success(`Transferência nº ${data} enviada para ${nomeLoja(destino)}. Lá entra quando confirmarem o recebimento (Produtos → Transferências).`);
+    onFeito(); onClose();
+  }
+
   async function confirmar() {
     if (aba === "transferir") {
       if (!destino) return toast.error("Escolha a loja de destino.");
       if (!q || q <= 0 || q > atual) return toast.error(`Informe a quantidade (máximo ${fmtQtd(atual)}).`);
       setSalvando(true);
-      const { data, error } = await supabase.rpc("enviar_transferencia", {
-        _origem: produto.loja_id, _destino: destino, _itens: [{ produto_id: produto.id, quantidade: q }], _obs: motivo,
-      });
+      const lista = await parecidosNoDestino(destino, [produto.id]);
       setSalvando(false);
-      if (error) return toast.error(error.message);
-      toast.success(`Transferência nº ${data} enviada para ${nomeLoja(destino)}. Lá entra quando confirmarem o recebimento (Produtos → Transferências).`);
-      onFeito(); onClose();
-      return;
+      if (lista.length) return setPergunta({ lista, nomeDestino: nomeLoja(destino), titulos: { [produto.id]: produto.titulo } });
+      return transferirDeVez([]);
     }
     let tipo: "entrada" | "devolucao" | "perda";
     let quantidade: number;
@@ -216,6 +228,8 @@ export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjust
   ];
 
   return (
+    <>
+    {pergunta && <MesmoCadastroDialog pergunta={pergunta} onCancelar={() => setPergunta(null)} onConfirmar={transferirDeVez} />}
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
@@ -346,5 +360,6 @@ export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjust
         )}
       </DialogContent>
     </Dialog>
+    </>
   );
 }

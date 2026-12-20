@@ -113,3 +113,12 @@ describe("enviar do Depósito", () => {
     expect(sql).toContain("and (not lo.deposito or public.pode_enviar_deposito())");
   });
 });
+
+describe("parecidos no pedido e no envio", () => {
+  it("ligar ao cadastro da loja exige poder enviar daquele local; a parte interna não fica aberta", () => {
+    const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261220000070_parecidos_pedido_envio.sql"), "utf8");
+    expect(sql).toContain("revoke all on function public.vincular_catalogo_interno(uuid, uuid) from public, anon, authenticated");
+    expect(sql).toMatch(/ligar_para_transferir[\s\S]*pode_ver_tela\('pdv\.transferencias'\)[\s\S]*pode_enviar_deposito\(\)/);
+    expect(sql).toMatch(/function public\.vincular_catalogo\(_produto uuid, _ao uuid\)[\s\S]*pode_inativar_produto\(\)/);
+  });
+});

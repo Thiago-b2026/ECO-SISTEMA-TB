@@ -22,6 +22,7 @@ import { Exportar } from "@/components/exportar";
 import { EstoqueProdutoDialog, type ProdutoEstoque } from "@/components/estoque-produto-dialog";
 import { PaginaTransferencias } from "@/routes/_app.transferencias";
 import { RepetidosDialog } from "@/components/repetidos-dialog";
+import { MesmoCadastroDialog, ligarAoDestino, parecidosNoDestino, type PerguntaMesmo, type ParecidoDestino } from "@/components/mesmo-cadastro";
 
 interface Linha extends ProdutoEstoque { foto_url: string | null; grade: string; ativo: boolean; lote_id: string | null }
 
@@ -282,6 +283,7 @@ function TransferirMarcadosDialog({ origem, nomeOrigem, deposito = false, produt
   const [qtds, setQtds] = useState<Record<string, string>>(() => Object.fromEntries(produtos.map((p) => [p.id, String(Number(p.estoque_atual))])));
   const [obs, setObs] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [pergunta, setPergunta] = useState<PerguntaMesmo | null>(null);
   useEffect(() => {
     supabase.rpc("lojas_ativas").then(({ data }) => setDestinos(((data ?? []) as { id: string; nome: string }[]).filter((l) => l.id !== origem)));
   }, [origem]);
@@ -294,6 +296,19 @@ function TransferirMarcadosDialog({ origem, nomeOrigem, deposito = false, produt
     if (!destino) return toast.error("Escolha a loja de destino.");
     if (invalidos.length) return toast.error(`Confira a quantidade de "${invalidos[0].p.titulo}" (máximo ${fmtQtd(Number(invalidos[0].p.estoque_atual))}).`);
     setEnviando(true);
+    const lista = await parecidosNoDestino(destino, itens.map((i) => i.p.id));
+    setEnviando(false);
+    if (lista.length) {
+      return setPergunta({ lista, nomeDestino: destinos.find((d) => d.id === destino)?.nome ?? "A loja", titulos: Object.fromEntries(produtos.map((p) => [p.id, p.titulo])) });
+    }
+    await enviarDeVez([]);
+  }
+
+  async function enviarDeVez(ligar: ParecidoDestino[]) {
+    setEnviando(true);
+    const erroLigar = await ligarAoDestino(ligar);
+    if (erroLigar) { setEnviando(false); return toast.error(erroLigar); }
+    setPergunta(null);
     const { data, error } = await supabase.rpc("enviar_transferencia", {
       _origem: origem, _destino: destino, _itens: itens.map((i) => ({ produto_id: i.p.id, quantidade: i.q })), _obs: obs,
     });
@@ -305,6 +320,8 @@ function TransferirMarcadosDialog({ origem, nomeOrigem, deposito = false, produt
   }
 
   return (
+    <>
+    {pergunta && <MesmoCadastroDialog pergunta={pergunta} onCancelar={() => setPergunta(null)} onConfirmar={enviarDeVez} />}
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
@@ -345,5 +362,6 @@ function TransferirMarcadosDialog({ origem, nomeOrigem, deposito = false, produt
         </div>
       </DialogContent>
     </Dialog>
+    </>
   );
 }

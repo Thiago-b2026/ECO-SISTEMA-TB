@@ -14,11 +14,14 @@ import { fmtBRL } from "@/lib/format";
 import { lerNumero } from "@/lib/precificacao";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MesmoCadastroDialog, ligarAoDestino, parecidosDoPedido, type PerguntaMesmo, type ParecidoDestino } from "@/components/mesmo-cadastro";
 
 const fmtQtd = (n: number) => Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
 export interface NoLote { lote_id: string; lote_nome: string; titulo: string; quantidade: number; pronto: boolean }
-export interface OutraLoja { loja_id: string; loja_nome: string; produto_id: string; titulo: string; codigo_barras: string | null; estoque: number; preco_venda: number }
+export interface OutraLoja { loja_id: string; loja_nome: string; produto_id: string; titulo: string; codigo_barras: string | null; estoque: number; preco_venda: number;
+  /** achado pela comparação de nomes (plural, "700 ML" = "700ml", ordem), não pelas palavras digitadas */
+  parecido?: boolean }
 /** zerados = produtos desta loja que batem com a busca, mas estão com estoque zerado */
 export interface SemEstoque { termo: string; lotes: NoLote[]; outras: OutraLoja[]; zerados: string[];
   /** a busca também achou produto com estoque NESTA loja (a pessoa pediu para ver as outras) */
@@ -30,7 +33,7 @@ export async function procurarSemEstoque(lojaId: string, termo: string, zeradoCo
   // produto bipado/zerado: o da outra loja pode estar sem código de barras, então procura também pelo nome
   const peloNome = zeradoConhecido && zeradoConhecido !== termo ? zeradoConhecido : null;
   const nada = Promise.resolve({ data: [] as unknown[] });
-  const [a, b, c, a2, b2] = await Promise.all([
+  const [a, b, c, a2, b2, p1] = await Promise.all([
     supabase.rpc("produtos_em_lote_nao_lancado", { _loja_id: lojaId, _termo: termo }),
     supabase.rpc("estoque_outras_lojas", { _loja_id: lojaId, _termo: termo }),
     zeradoConhecido
@@ -39,9 +42,13 @@ export async function procurarSemEstoque(lojaId: string, termo: string, zeradoCo
           .or(digitos.length >= 8 ? `codigo_barras.eq.${digitos}` : `titulo.ilike.%${termo.replace(/[%_,()]/g, "")}%`).limit(5),
     peloNome ? supabase.rpc("produtos_em_lote_nao_lancado", { _loja_id: lojaId, _termo: peloNome }) : nada,
     peloNome ? supabase.rpc("estoque_outras_lojas", { _loja_id: lojaId, _termo: peloNome }) : nada,
+    // parecidos no Depósito e nas outras lojas (se der erro, segue só com a busca de sempre)
+    digitos.length >= 8 && !peloNome ? nada
+      : Promise.resolve(supabase.rpc("parecidos_outros_locais", { _loja_id: lojaId, _termo: peloNome ?? termo })).catch(() => ({ data: [] })),
   ]);
   const lotes = [...((a.data ?? []) as NoLote[]), ...((a2.data ?? []) as NoLote[])];
-  const outras = [...((b.data ?? []) as OutraLoja[]), ...((b2.data ?? []) as OutraLoja[])];
+  const outras = [...((b.data ?? []) as OutraLoja[]), ...((b2.data ?? []) as OutraLoja[]),
+    ...((p1.data ?? []) as OutraLoja[]).map((o) => ({ ...o, parecido: true }))];
   return {
     termo,
     lotes: lotes.filter((x, i) => lotes.findIndex((y) => y.lote_nome === x.lote_nome && y.titulo === x.titulo) === i),
@@ -145,7 +152,8 @@ export function PainelSemEstoque({ lojaId, info, onClose }: { lojaId: string; in
             {info.outras.map((o) => (
               <div key={o.produto_id} className="flex flex-wrap items-center gap-2 p-2">
                 <div className="min-w-0 flex-1 basis-48">
-                  <div className="font-medium leading-snug">{o.titulo}</div>
+                  <div className="font-medium leading-snug">{o.titulo}
+                    {o.parecido && <span className="ml-1 rounded bg-warning/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-warning-foreground" title="Nome parecido com o que você procurou. Confira se é o mesmo produto antes de pedir.">parecido</span>}</div>
                   <div className="text-xs text-muted-foreground"><b className="text-foreground">{o.loja_nome}</b> tem <b className="text-foreground">{fmtQtd(o.estoque)}</b> · {fmtBRL(Number(o.preco_venda))}</div>
                 </div>
                 {pedidos.has(o.produto_id) ? (
@@ -249,6 +257,7 @@ export function AvisoPedidosEstoque() {
   const [pend, setPend] = useState<PedidoPainel[]>([]);
   const [qtd, setQtd] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState("");
+  const [pergunta, setPergunta] = useState<(PerguntaMesmo & { pedido: PedidoPainel }) | null>(null);
   const vistos = useRef(new Set<string>());
 
   async function carregar() {
@@ -272,6 +281,21 @@ export function AvisoPedidosEstoque() {
     const q = transferir ? lerNumero(qtd[p.id] ?? String(p.quantidade)) ?? 0 : null;
     if (transferir && (!q || q <= 0 || q > Number(p.estoque_atual))) return toast.error(`Quantidade entre 1 e ${fmtQtd(p.estoque_atual)}.`);
     setOcupado(p.id);
+    if (transferir) {
+      const lista = await parecidosDoPedido(p.id);
+      if (lista.length) {
+        setOcupado("");
+        return setPergunta({ lista, nomeDestino: p.loja_pedido_nome, titulos: { [lista[0].produto_id]: p.titulo }, pedido: p });
+      }
+    }
+    await responderDeVez(p, transferir, q, []);
+  }
+
+  async function responderDeVez(p: PedidoPainel, transferir: boolean, q: number | null, ligar: ParecidoDestino[]) {
+    setOcupado(p.id);
+    const erroLigar = await ligarAoDestino(ligar);
+    if (erroLigar) { setOcupado(""); return toast.error(erroLigar); }
+    setPergunta(null);
     const { data, error } = await supabase.rpc("responder_pedido_estoque", { _id: p.id, _transferir: transferir, _quantidade: q });
     setOcupado("");
     if (error) toast.error(error.message);
@@ -282,6 +306,8 @@ export function AvisoPedidosEstoque() {
   if (!pend.length) return null;
   return (
     <div className="space-y-2">
+      {pergunta && <MesmoCadastroDialog pergunta={pergunta} onCancelar={() => setPergunta(null)}
+        onConfirmar={(ligar) => responderDeVez(pergunta.pedido, true, lerNumero(qtd[pergunta.pedido.id] ?? String(pergunta.pedido.quantidade)) ?? 0, ligar)} />}
       {pend.slice(0, 3).map((p) => (
         <div key={p.id} className="rounded-lg border-2 border-primary bg-background p-3 shadow-xl">
           <div className="flex items-center gap-2 text-sm font-bold"><PackageSearch className="size-4 text-primary" /> Pedido de estoque · {p.loja_pedido_nome} <ArrowRightLeft className="size-3.5" /> {p.loja_origem_nome}</div>
