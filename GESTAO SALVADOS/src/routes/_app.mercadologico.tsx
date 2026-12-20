@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { CamposPorCategoria } from "@/components/campos-categoria-admin";
 
 // Agora é a aba MERCADOLOGICO da tela Produtos (CADASTROS → Produtos). O endereço antigo leva para lá.
 export const Route = createFileRoute("/_app/mercadologico")({
@@ -163,6 +164,7 @@ export function PaginaMercadologico() {
           </div>
         )}
       </div>
+      <CamposPorCategoria podeEditar={role === "admin"} />
       {montando && (
         <Card className="p-3 space-y-1">
           <div className="text-sm">Organizando categorias… {montando.feitos}/{montando.total}</div>

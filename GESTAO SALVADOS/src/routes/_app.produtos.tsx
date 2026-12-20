@@ -8,7 +8,7 @@ import { useLoja } from "@/lib/loja";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { fmtBRL } from "@/lib/format";
 import { lerNumero } from "@/lib/precificacao";
-import { acharDuplicado, acharParecidos, MOTIVOS_OUTRO_PRODUTO, TEXTO_MOTIVO } from "@/lib/duplicados";
+import { acharDuplicado, acharParecidos, MOTIVOS_OUTRO_PRODUTO, normalizarNome, TEXTO_MOTIVO } from "@/lib/duplicados";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +30,8 @@ import { baixarModeloProdutos } from "@/lib/importar-produtos";
 import { usePermissoes } from "@/lib/permissoes";
 import { ABAS_PRODUTOS, abasLiberadas, type AbaProdutos } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+import { camposDaCategoria, camposFaltando, categoriasParaEscolher, nomeComVariacao, useCamposCategoria, type Atributos } from "@/lib/categorias";
+import { CamposAtributos, ListaVariacoes, ListasDeOpcoes, variacaoVazia, type Variacao } from "@/components/variacoes-campos";
 import { PaginaMercadologico } from "@/routes/_app.mercadologico";
 import { PaginaLotes } from "@/routes/_app.lotes.index";
 import { EditorEtiquetas } from "@/routes/_app.etiquetas";
@@ -353,6 +355,12 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
   const [ean, setEan] = useState("");
   const [custo, setCusto] = useState("");
   const [grade, setGrade] = useState("A");
+  // categoria obrigatória; se ela pede campos (número, cor, voltagem…), o cadastro vira lista de variações
+  const { lista: listaCampos } = useCamposCategoria();
+  const [categoria, setCategoria] = useState("");
+  const campos = camposDaCategoria(listaCampos, categoria);
+  const comVariacoes = campos.length > 0;
+  const [variacoes, setVariacoes] = useState<Variacao[]>([variacaoVazia()]);
   /** Anúncio do Mercado Livre escolhido na busca (preenche nome, preço e código; grava foto, marca e link). */
   const [ml, setMl] = useState<Candidato | null>(null);
   function usarML(c: Candidato | null) {
@@ -384,10 +392,15 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
     }).catch(() => setExistentes([]));
   }, [lojaId]);
   const desteLocal = existentes.filter((x) => !x.local);
-  const achado = titulo.trim() || ean ? acharDuplicado(desteLocal, { titulo, codigo_barras: ean }) : null;
+  // com variações: confere cada nome final (ex.: "Tênis Puma 40 Preto") contra o que já existe nesta loja
+  const repetidasVar = comVariacoes && titulo.trim()
+    ? variacoes.map((v) => ({ nome: nomeComVariacao(titulo, campos, v.atributos), dup: acharDuplicado(desteLocal, { titulo: nomeComVariacao(titulo, campos, v.atributos), codigo_barras: v.codigo_barras }) })).filter((x) => x.dup)
+    : [];
+  const faltamVar = comVariacoes ? [...new Set(variacoes.flatMap((v) => camposFaltando(campos, v.atributos)))] : [];
+  const achado = !comVariacoes && (titulo.trim() || ean) ? acharDuplicado(desteLocal, { titulo, codigo_barras: ean }) : null;
   // igual a um cadastro de OUTRO local: não é repetido, cria só a ficha desta loja ligada a ele
-  const achadoFora = !achado && (titulo.trim() || ean) ? acharDuplicado(existentes.filter((x) => x.local), { titulo, codigo_barras: ean }) : null;
-  const parecidos = !achado && !achadoFora ? acharParecidos(existentes, { titulo, codigo_barras: ean, ml_link: ml?.link ?? null }) : [];
+  const achadoFora = !comVariacoes && !achado && (titulo.trim() || ean) ? acharDuplicado(existentes.filter((x) => x.local), { titulo, codigo_barras: ean }) : null;
+  const parecidos = !comVariacoes && !achado && !achadoFora ? acharParecidos(existentes, { titulo, codigo_barras: ean, ml_link: ml?.link ?? null }) : [];
   useEffect(() => { setMotivoOutro(""); setMotivoTexto(""); }, [titulo]);
 
   async function entradaNoExistente(alvo?: { id: string; sku: string }) {
@@ -419,14 +432,38 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
     onClose();
   }
 
+  async function salvarVariacoes() {
+    if (!lojaId) return;
+    if (!titulo.trim()) return toast.error("Informe o nome do produto (sem o número/cor).");
+    if (faltamVar.length) return toast.error(`Preencha ${faltamVar.join(", ")} de todas as variações.`);
+    if (repetidasVar.length) return toast.error(`Já cadastrado nesta loja: ${repetidasVar[0].dup!.item.sku} · ${repetidasVar[0].dup!.item.titulo}.`);
+    const nomes = variacoes.map((v) => normalizarNome(nomeComVariacao(titulo, campos, v.atributos)));
+    if (new Set(nomes).size < nomes.length) return toast.error("Tem duas variações iguais. Mude o número/cor de uma delas.");
+    setSalvando(true);
+    const { data, error } = await supabase.rpc("criar_produto_variacoes", {
+      _loja_id: lojaId, _nome: titulo, _categoria: categoria, _preco: lerNumero(preco),
+      _variacoes: variacoes.map((v) => ({ atributos: v.atributos, quantidade: lerNumero(v.quantidade) ?? 0, codigo_barras: v.codigo_barras || null })),
+      _custo: custo ? lerNumero(custo) : null, _grade: grade, _marca: ml?.marca ?? null, _foto_url: ml?.foto ?? null, _ml_link: ml?.link ?? null,
+      _preco_de: ml?.preco_original != null && ml.preco_original > (ml.preco ?? 0) ? ml.preco_original : null,
+    });
+    setSalvando(false);
+    if (error) return toast.error(error.message);
+    const r = data as { quantidade: number; skus: string[] };
+    toast.success(r.quantidade > 1 ? `${r.quantidade} variações cadastradas: ${r.skus.join(", ")}.` : `Produto cadastrado (${r.skus[0]}).`);
+    onFeito();
+    onClose();
+  }
+
   async function salvar() {
     if (!lojaId) return toast.error("Escolha uma loja no menu.");
+    if (!categoria) return toast.error("Escolha a categoria do produto.");
+    if (comVariacoes) return salvarVariacoes();
     if (achado) return toast.error(`Produto já cadastrado (${achado.item.sku}). Dê entrada no existente ou mude o nome.`);
     if (parecidos.length && !confirmoOutro) return toast.error("Existe produto parecido. Dê entrada nele ou diga por que é outro produto.");
     setSalvando(true);
     const { error } = await supabase.rpc("criar_produto", {
       _loja_id: lojaId, _titulo: titulo, _preco: lerNumero(preco), _quantidade: lerNumero(qtd) ?? 0,
-      _codigo_barras: ean || null, _categoria: null, _custo: custo ? lerNumero(custo) : null, _grade: grade,
+      _codigo_barras: ean || null, _categoria: categoria, _custo: custo ? lerNumero(custo) : null, _grade: grade,
       _forma: "avulso", _marca: ml?.marca ?? null, _foto_url: ml?.foto ?? null, _ml_link: ml?.link ?? null,
       _preco_de: ml?.preco_original != null && ml.preco_original > (ml.preco ?? 0) ? ml.preco_original : null,
       _motivo_parecido: parecidos.length ? `${motivoFinal} (parecido com ${parecidos.map((x) => x.sku).join(", ")})` : null,
@@ -446,10 +483,23 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
         </DialogHeader>
         <div className="space-y-3">
           <BuscaMLAvulso escolhido={ml} onEscolher={usarML} />
-          <div><Label>Nome</Label><Input value={titulo} onChange={(e) => setTitulo(e.target.value)} /></div>
+          <div><Label>Nome{comVariacoes && <span className="text-xs font-normal text-muted-foreground"> (sem {campos.map((c) => c.nome.toLowerCase()).join("/")}: isso vai nas variações)</span>}</Label><Input value={titulo} onChange={(e) => setTitulo(e.target.value)} /></div>
+          <div>
+            <Label>Categoria <span className="text-destructive">*</span></Label>
+            <select value={categoria} onChange={(e) => setCategoria(e.target.value)} className={cn("h-9 w-full rounded-md border bg-background px-2 text-sm", !categoria && "border-destructive/60")}>
+              <option value="">Escolha…</option>
+              {categoriasParaEscolher(listaCampos).map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          {comVariacoes && <ListaVariacoes nome={titulo} campos={campos} variacoes={variacoes} onChange={setVariacoes} />}
+          {repetidasVar.length > 0 && (
+            <div className="rounded-md border border-destructive bg-destructive/10 p-2 text-xs text-destructive">
+              ⛔ Já cadastrado nesta loja: {repetidasVar.map((x) => `${x.dup!.item.sku} · ${x.dup!.item.titulo}`).join(" | ")}. Dê entrada no existente (Estoque) ou mude a variação.
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <div><Label>Preço (R$)</Label><Input value={preco} onChange={(e) => setPreco(e.target.value)} inputMode="decimal" /></div>
-            <div><Label>Quantidade</Label><Input value={qtd} onChange={(e) => setQtd(e.target.value)} inputMode="decimal" /></div>
+            {!comVariacoes && <div><Label>Quantidade</Label><Input value={qtd} onChange={(e) => setQtd(e.target.value)} inputMode="decimal" /></div>}
             <CampoCusto custo={custo} onCusto={setCusto} preco={preco} />
             <div>
               <Label>Grade</Label>
@@ -499,14 +549,16 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
               </div>
             </div>
           )}
-          <div>
+          {!comVariacoes && <div>
             <Label>Código de barras (opcional)</Label>
             <div className="flex gap-2">
               <Input value={ean} onChange={(e) => setEan(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="Bipe, digite ou use a câmera" />
               <BotaoCamera rotulo="Câmera" onLido={(c) => setEan(c.replace(/\D/g, ""))} />
             </div>
-          </div>
-          <Button onClick={salvar} disabled={salvando || !!achado || (parecidos.length > 0 && !confirmoOutro)} className="w-full">{salvando ? <Loader2 className="animate-spin" /> : "Cadastrar"}</Button>
+          </div>}
+          <Button onClick={salvar} disabled={salvando || !!achado || !categoria || repetidasVar.length > 0 || faltamVar.length > 0 || (parecidos.length > 0 && !confirmoOutro)} className="w-full">
+            {salvando ? <Loader2 className="animate-spin" /> : comVariacoes && variacoes.length > 1 ? `Cadastrar ${variacoes.length} variações` : "Cadastrar"}
+          </Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -527,6 +579,19 @@ function EditarProdutoDialog({ produto, outros, podePreco, verCusto, onClose, on
   const descDe = (p: number | null, ml: number | null) => (p != null && ml ? String(Math.round((1 - p / ml) * 1000) / 10) : "");
   const [desc, setDesc] = useState(descDe(Number(produto.preco_venda), produto.preco_de != null ? Number(produto.preco_de) : null));
   const [salvando, setSalvando] = useState(false);
+  // categoria e campos (número, cor, voltagem…): obrigatórios ao editar, valem para todos os locais do mesmo cadastro
+  const { lista: listaCampos } = useCamposCategoria();
+  const [categoria, setCategoria] = useState(produto.categoria ?? "");
+  const [atributos, setAtributos] = useState<Atributos>({});
+  const [atrOriginal, setAtrOriginal] = useState<string>("{}");
+  useEffect(() => {
+    supabase.from("produtos").select("catalogo(atributos)").eq("id", produto.id).maybeSingle().then(({ data }) => {
+      const a = ((data as { catalogo: { atributos: Atributos } | null } | null)?.catalogo?.atributos ?? {}) as Atributos;
+      setAtributos(a); setAtrOriginal(JSON.stringify(a));
+    });
+  }, [produto.id]);
+  const campos = camposDaCategoria(listaCampos, categoria);
+  const faltam = camposFaltando(campos, atributos);
   // completar foto/marca/link pelo Mercado Livre (produto cadastrado sem foto)
   const [buscarML, setBuscarML] = useState(false);
   const [ml, setMl] = useState<Candidato | null>(null);
@@ -551,6 +616,7 @@ function EditarProdutoDialog({ produto, outros, podePreco, verCusto, onClose, on
 
   async function salvar() {
     if (!titulo.trim()) return toast.error("Informe o nome.");
+    if (faltam.length) return toast.error(`Preencha ${faltam.join(", ")} (a categoria ${categoria} pede).`);
     if (achado) return toast.error(`Já existe outro produto com ${TEXTO_MOTIVO[achado.motivo]} (${achado.item.sku}).`);
     const p = lerNumero(preco);
     if (p == null || p < 0) return toast.error("Preço inválido.");
@@ -570,8 +636,13 @@ function EditarProdutoDialog({ produto, outros, podePreco, verCusto, onClose, on
     }
     setSalvando(true);
     const { error } = await supabase.from("produtos").update(patch).eq("id", produto.id);
+    if (error) { setSalvando(false); return toast.error("Não foi possível salvar: " + error.message); }
+    if (categoria !== (produto.categoria ?? "") || JSON.stringify(atributos) !== atrOriginal) {
+      const limpos = Object.fromEntries(Object.entries(atributos).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+      const r = await supabase.rpc("definir_atributos", { _produto: produto.id, _categoria: categoria, _atributos: limpos });
+      if (r.error) { setSalvando(false); return toast.error("Nome salvo, mas a categoria/campos não: " + r.error.message); }
+    }
     setSalvando(false);
-    if (error) return toast.error("Não foi possível salvar: " + error.message);
     toast.success("Produto atualizado.");
     onFeito();
     onClose();
@@ -597,6 +668,18 @@ function EditarProdutoDialog({ produto, outros, podePreco, verCusto, onClose, on
             </div>
           )}
           <div><Label>Nome</Label><Input value={titulo} onChange={(e) => setTitulo(e.target.value)} autoFocus /></div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="col-span-2">
+              <Label>Categoria</Label>
+              <select value={categoria} onChange={(e) => setCategoria(e.target.value)} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
+                <option value="">Sem categoria</option>
+                {categoriasParaEscolher(listaCampos, produto.categoria).map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <ListasDeOpcoes campos={campos} />
+            <CamposAtributos campos={campos} valor={atributos} onChange={setAtributos} />
+          </div>
+          {faltam.length > 0 && <p className="text-xs text-destructive">A categoria pede: {faltam.join(", ")}. Preencha para salvar.</p>}
           {achado && (
             <div className="rounded-md border border-destructive bg-destructive/10 p-2 text-sm text-destructive">
               ⛔ Já existe outro produto com {TEXTO_MOTIVO[achado.motivo]}: {achado.item.sku} · {achado.item.titulo}.
@@ -639,7 +722,7 @@ function EditarProdutoDialog({ produto, outros, podePreco, verCusto, onClose, on
           {!podePreco && <p className="text-xs text-muted-foreground">Preço travado: seu usuário não tem a permissão "Alterar preço de venda".</p>}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button onClick={salvar} disabled={salvando || !!achado}>{salvando ? <Loader2 className="animate-spin" /> : "Salvar"}</Button>
+            <Button onClick={salvar} disabled={salvando || !!achado || faltam.length > 0}>{salvando ? <Loader2 className="animate-spin" /> : "Salvar"}</Button>
           </div>
         </div>
       </DialogContent>
