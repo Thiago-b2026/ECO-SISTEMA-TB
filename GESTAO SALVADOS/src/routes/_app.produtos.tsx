@@ -34,7 +34,7 @@ import { PaginaMercadologico } from "@/routes/_app.mercadologico";
 import { PaginaLotes } from "@/routes/_app.lotes.index";
 import { EditorEtiquetas } from "@/routes/_app.etiquetas";
 
-import { FileText, EyeOff, Eye, Trash2 } from "lucide-react";
+import { Boxes, FileText, EyeOff, Eye, Trash2 } from "lucide-react";
 
 const CODIGOS_ABAS = ABAS_PRODUTOS.map((a) => a.aba) as string[];
 
@@ -127,6 +127,8 @@ function CadastroProdutos() {
   const [fiscal, setFiscal] = useState<Produto | null>(null);
   const [editando, setEditando] = useState<Produto | null>(null);
   const gestor = role === "admin" || role === "gerente";
+  // inativar/reativar: perfil de estoque + flag "Inativar e reativar produto" (o banco confere de novo)
+  const podeInativar = podeEstoque && pode("produtos", "editar") && podeAcao("produtos.inativar");
   // excluir produto: admin, ou gerente com a área Produtos → Excluir (o banco confere de novo)
   const podeExcluir = role === "admin" || (role === "gerente" && pode("produtos", "excluir"));
   const [situacao, setSituacao] = useState<"ativos" | "inativos" | "todos">("ativos");
@@ -135,9 +137,15 @@ function CadastroProdutos() {
   const [excluindo, setExcluindo] = useState<Produto | null>(null);
 
   async function mudarAtivo(p: Produto, ativo: boolean) {
+    if (!ativo && Number(p.estoque_atual) !== 0) {
+      toast.error("Não pode inativar com estoque. Faça o balanço e zere antes.");
+      setEstoque(p);
+      return;
+    }
     if (!ativo && !window.confirm(`Inativar "${p.titulo}"? Ele some da busca do PDV, mas continua nos relatórios e no histórico.`)) return;
-    const { error } = await supabase.from("produtos").update({ ativo }).eq("id", p.id);
+    const { data, error } = await supabase.from("produtos").update({ ativo }).eq("id", p.id).select("id");
     if (error) return toast.error(error.message);
+    if (!data?.length) return toast.error("Sem permissão para inativar ou reativar produto.");
     toast.success(ativo ? "Produto reativado." : "Produto inativado.");
     carregar();
   }
@@ -272,9 +280,10 @@ function CadastroProdutos() {
                     <td className="py-2 pr-2 text-right whitespace-nowrap">{fmtBRL(Number(p.preco_venda))}</td>
                     {verCusto && <td className="py-2 pr-2 text-right whitespace-nowrap text-muted-foreground">{p.custo_unit != null ? fmtBRL(Number(p.custo_unit)) : "—"}</td>}
                     <td className="py-2 whitespace-nowrap">
+                      <Button size="icon" variant="ghost" title="Estoque: histórico, entrada, balanço, transferir e perda" onClick={() => setEstoque(p)}><Boxes /></Button>
                       {podeEstoque && <Button size="icon" variant="ghost" title="Editar produto (nome, código, grade, preço, custo)" onClick={() => setEditando(p)}><Pencil /></Button>}
                       {podeEstoque && <Button size="icon" variant="ghost" title={p.ncm ? `NCM ${p.ncm}` : "Dados fiscais (sem NCM)"} onClick={() => setFiscal(p)}><FileText className={p.ncm ? "" : "text-warning"} /></Button>}
-                      {gestor && (p.ativo
+                      {podeInativar && (p.ativo
                         ? <Button size="icon" variant="ghost" title="Inativar produto" onClick={() => mudarAtivo(p, false)}><EyeOff /></Button>
                         : <Button size="icon" variant="ghost" title="Reativar produto" onClick={() => mudarAtivo(p, true)}><Eye /></Button>)}
                       {podeExcluir && (excluiveis.has(p.id)
@@ -319,7 +328,7 @@ function CadastroProdutos() {
         />
       )}
       {estoque && (
-        <EstoqueProdutoDialog produto={estoque} podeAjustar={ajustar} podeEntrada={ajustar || podeCadastrar} podeTransferir={podeEstoque && podeTela("pdv.transferencias")}
+        <EstoqueProdutoDialog key={estoque.id} produto={estoque} podeInativar={podeInativar} podeAjustar={ajustar} podeEntrada={ajustar || podeCadastrar} podeTransferir={podeEstoque && podeTela("pdv.transferencias")}
           verCusto={verCusto} onClose={() => setEstoque(null)} onFeito={carregar} />
       )}
       {produtividade && <ProdutividadeCadastroDialog onClose={() => setProdutividade(false)} />}

@@ -1,5 +1,5 @@
 // Aba ESTOQUE da tela Produtos: quanto tem de cada produto e tudo de estoque num lugar só.
-//  - Cada produto tem UM botão (Estoque) que abre a janela com Histórico, Entrada, Balanço, Perda e Transferir;
+//  - Cada produto tem UM botão (Estoque) que abre a janela com Resumo, Histórico, Entrada, Balanço, Transferir, Perda e Inativar;
 //  - Transferir vários: marca os produtos (dá para filtrar pelo lote), escolhe a loja e manda numa transferência só;
 //  - Botão "Transferências": as que chegaram para confirmar o recebimento (e as enviadas, para cancelar).
 import { useEffect, useMemo, useState } from "react";
@@ -37,10 +37,12 @@ export function PaginaEstoque() {
   const verCusto = podeEstoque && podeAcao("produtos.ver_custo");
   // transferir: perfil de estoque + flag "Transferências" no editor de permissões
   const podeTransferir = podeEstoque && podeTela("pdv.transferencias");
+  // inativar/reativar: perfil de estoque + flag "Inativar e reativar produto" (o banco confere de novo)
+  const podeInativar = podeEstoque && pode("produtos", "editar") && podeAcao("produtos.inativar");
   const [linhas, setLinhas] = useState<Linha[] | null>(null);
   const [lotes, setLotes] = useState<{ id: string; nome: string }[]>([]);
   const [busca, setBusca] = useState("");
-  const [filtro, setFiltro] = useState<"com" | "zerados" | "todos">("com");
+  const [filtro, setFiltro] = useState<"com" | "zerados" | "todos" | "inativos">("com");
   const [filtroLote, setFiltroLote] = useState("");
   const [aberto, setAberto] = useState<Linha | null>(null);
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
@@ -57,7 +59,7 @@ export function PaginaEstoque() {
       const data = await fetchAllRows<Linha>(() => {
         let q = supabase.from("produtos")
           .select("id, loja_id, titulo, sku, codigo_barras, estoque_atual, preco_venda, custo_unit, unidade, foto_url, grade, ativo, lote_id")
-          .eq("ativo", true).order("titulo");
+          .order("titulo").order("id");
         if (filtroLoja) q = q.eq("loja_id", filtroLoja);
         return q;
       });
@@ -82,6 +84,7 @@ export function PaginaEstoque() {
     const t = busca.trim().toLowerCase();
     return (linhas ?? []).filter((p) => {
       const q = Number(p.estoque_atual);
+      if (p.ativo === (filtro === "inativos")) return false;
       if (filtro === "com" && q <= 0) return false;
       if (filtro === "zerados" && q > 0) return false;
       if (filtroLote && p.lote_id !== filtroLote) return false;
@@ -96,15 +99,16 @@ export function PaginaEstoque() {
   const daPagina = visiveis.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina);
   const irPara = (n: number) => { setPagina(Math.min(Math.max(1, n), totalPaginas)); document.querySelector("main")?.scrollIntoView({ behavior: "smooth" }); };
 
-  const comEstoque = (linhas ?? []).filter((p) => Number(p.estoque_atual) > 0);
+  const ativos = (linhas ?? []).filter((p) => p.ativo);
+  const comEstoque = ativos.filter((p) => Number(p.estoque_atual) > 0);
   const unidades = comEstoque.reduce((s, p) => s + Number(p.estoque_atual), 0);
   const valorVenda = comEstoque.reduce((s, p) => s + Number(p.estoque_atual) * Number(p.preco_venda), 0);
   const valorCusto = comEstoque.reduce((s, p) => s + Number(p.estoque_atual) * Number(p.custo_unit ?? 0), 0);
-  const zerados = (linhas ?? []).length - comEstoque.length;
+  const zerados = ativos.length - comEstoque.length;
 
   // marcar para transferir: só produto com estoque e de UMA loja (a loja atual)
   const podeMarcar = podeTransferir && !!filtroLoja;
-  const marcaveis = visiveis.filter((p) => Number(p.estoque_atual) > 0);
+  const marcaveis = visiveis.filter((p) => p.ativo && Number(p.estoque_atual) > 0);
   const todosMarcados = marcaveis.length > 0 && marcaveis.every((p) => marcados.has(p.id));
   const alternar = (id: string) => setMarcados((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const selecionados = (linhas ?? []).filter((p) => marcados.has(p.id));
@@ -149,7 +153,7 @@ export function PaginaEstoque() {
             </select>
           )}
           <div className="inline-flex rounded-md border p-0.5">
-            {([["com", "Com estoque"], ["zerados", "Zerados"], ["todos", "Todos"]] as const).map(([id, nome]) => (
+            {([["com", "Com estoque"], ["zerados", "Zerados"], ["todos", "Todos"], ["inativos", "Inativos"]] as const).map(([id, nome]) => (
               <button key={id} onClick={() => setFiltro(id)} className={cn("rounded px-2.5 py-1 text-xs font-semibold", filtro === id ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>{nome}</button>
             ))}
           </div>
@@ -185,7 +189,7 @@ export function PaginaEstoque() {
                 return (
                   <li key={p.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 py-2", marcados.has(p.id) && "bg-primary/5")}>
                     {podeMarcar && (
-                      <input type="checkbox" className="size-4 accent-primary" disabled={q <= 0} checked={marcados.has(p.id)} onChange={() => alternar(p.id)}
+                      <input type="checkbox" className="size-4 accent-primary" disabled={q <= 0 || !p.ativo} checked={marcados.has(p.id)} onChange={() => alternar(p.id)}
                         title={q <= 0 ? "Sem estoque para transferir" : "Marcar para transferir"} />
                     )}
                     <button type="button" onClick={() => setAberto(p)} title="Abrir o estoque deste produto"
@@ -235,7 +239,7 @@ export function PaginaEstoque() {
 
       {aberto && (
         <EstoqueProdutoDialog key={aberto.id} produto={aberto}
-          podeAjustar={ajustar} podeEntrada={ajustar || podeCadastrar} podeTransferir={podeTransferir} verCusto={verCusto}
+          podeAjustar={ajustar} podeEntrada={ajustar || podeCadastrar} podeTransferir={podeTransferir} podeInativar={podeInativar} verCusto={verCusto}
           onClose={() => setAberto(null)} onFeito={carregar} />
       )}
       {transferir && filtroLoja && (

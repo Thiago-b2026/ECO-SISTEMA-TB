@@ -1,18 +1,22 @@
 // Janela "Estoque" do produto: tudo de estoque num lugar só.
-//  - Resumo: quanto tem, valor, o mesmo produto nas outras lojas e as últimas movimentações;
+//  - Resumo: quanto tem, valor, o mesmo produto nas outras lojas, as últimas movimentações e Inativar (só com estoque zerado);
+//  - Histórico: TODAS as movimentações, com quem fez e o estoque depois de cada uma;
 //  - Entrada: chegou mercadoria (ou devolução de cliente) → soma;
 //  - Balanço: contou na prateleira → informa o número certo e o sistema acerta a diferença (para mais ou para menos);
 //  - Perda: avaria, furto, vencido → tira;
 //  - Transferir: manda para outra loja (sai daqui na hora; entra lá quando a loja de destino confirmar o recebimento).
-// Toda mudança passa pelo banco (movimentar_estoque / enviar_transferencia → stock_movements). Nunca altera o número direto.
-import { useEffect, useState } from "react";
-import { ArrowDownToLine, ArrowRightLeft, ClipboardCheck, Loader2, PackageMinus, Boxes } from "lucide-react";
+// Toda mudança passa pelo banco (movimentar_estoque / balanco_estoque / enviar_transferencia → stock_movements). Nunca altera o número direto.
+import { useEffect, useMemo, useState } from "react";
+import { ArrowDownToLine, ArrowRightLeft, ClipboardCheck, Eye, EyeOff, History, Loader2, PackageMinus, Boxes } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { useLoja } from "@/lib/loja";
 import { fmtBRL, fmtDate } from "@/lib/format";
 import { lerNumero } from "@/lib/precificacao";
 import { cn } from "@/lib/utils";
+import { fetchAllRows } from "@/lib/fetch-all";
+import { FILTROS_MOV, comSaldo, filtrarMov, totaisMov, type FiltroMov, type Movimento, type MovimentoComSaldo } from "@/lib/historico-estoque";
+import { Exportar } from "@/components/exportar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,23 +32,45 @@ export interface ProdutoEstoque {
   preco_venda: number;
   custo_unit: number | null;
   unidade?: string | null;
+  ativo?: boolean;
 }
 
-export type AbaEstoque = "resumo" | "entrada" | "balanco" | "perda" | "transferir";
+export type AbaEstoque = "resumo" | "historico" | "entrada" | "balanco" | "perda" | "transferir";
 
 export const TIPO_MOV: Record<string, string> = {
   entrada: "Entrada", venda: "Venda", ajuste: "Balanço / ajuste", perda: "Perda", devolucao: "Devolução",
   cancelamento_venda: "Cancelamento de venda", transferencia_saida: "Transferência (saída)", transferencia_entrada: "Transferência (entrada)",
 };
 
-interface Movimento { id: string; tipo: string; quantidade: number; motivo: string | null; created_at: string }
 interface OutraLoja { id: string; loja_id: string; estoque_atual: number }
 
 /** aceita "−" do teclado do celular e espaço */
 const ler = (v: string) => lerNumero(v.replace(/[−–—]/g, "-").replace(/\s/g, ""));
 const fmtQtd = (n: number) => Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+const quem = (m: Movimento, nomes: Map<string, string>) => (m.user_id ? nomes.get(m.user_id) ?? "—" : "Sistema");
 
-export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjustar, podeEntrada, podeTransferir, verCusto, onClose, onFeito }: {
+function ListaMov({ movs, nomes, alto = false }: { movs: MovimentoComSaldo[] | null; nomes: Map<string, string>; alto?: boolean }) {
+  if (movs == null) return <Loader2 className="animate-spin text-muted-foreground" />;
+  if (movs.length === 0) return <p className="text-sm text-muted-foreground">Nenhuma movimentação.</p>;
+  return (
+    <ul className={cn("divide-y overflow-y-auto rounded-md border text-sm", alto ? "max-h-[50vh]" : "max-h-64")}>
+      {movs.map((m) => (
+        <li key={m.id} className="flex justify-between gap-2 px-2 py-1.5">
+          <div className="min-w-0">
+            <div className="font-medium">{TIPO_MOV[m.tipo] ?? m.tipo}</div>
+            <div className="text-xs text-muted-foreground">{fmtDate(m.created_at)} · {quem(m, nomes)}{m.motivo ? ` · ${m.motivo}` : ""}</div>
+          </div>
+          <div className="shrink-0 text-right">
+            <div className={cn("font-semibold", m.quantidade > 0 ? "text-success" : "text-destructive")}>{m.quantidade > 0 ? "+" : ""}{fmtQtd(m.quantidade)}</div>
+            <div className="text-xs text-muted-foreground">ficou {fmtQtd(m.saldo)}</div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjustar, podeEntrada, podeTransferir, podeInativar = false, verCusto, onClose, onFeito }: {
   produto: ProdutoEstoque;
   abaInicial?: AbaEstoque;
   /** balanço e perda (perfil de estoque + ação "Ajustar estoque") */
@@ -53,15 +79,20 @@ export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjust
   podeEntrada: boolean;
   /** transferir para outra loja (perfil de estoque) */
   podeTransferir: boolean;
+  /** inativar/reativar (perfil de estoque + ação "Inativar e reativar produto") */
+  podeInativar?: boolean;
   verCusto: boolean;
   onClose: () => void;
   onFeito: () => void;
 }) {
   const { lojas } = useLoja();
-  const atual = Number(produto.estoque_atual);
+  const [atual, setAtual] = useState(Number(produto.estoque_atual));
+  const ativo = produto.ativo !== false;
   const un = produto.unidade && produto.unidade !== "UN" ? ` ${produto.unidade}` : "";
   const [aba, setAba] = useState<AbaEstoque>(abaInicial);
-  const [movs, setMovs] = useState<Movimento[] | null>(null);
+  const [brutos, setBrutos] = useState<Movimento[] | null>(null);
+  const [nomes, setNomes] = useState<Map<string, string>>(new Map());
+  const [filtroMov, setFiltroMov] = useState<FiltroMov>("todos");
   const [outras, setOutras] = useState<OutraLoja[]>([]);
   const [todasLojas, setTodasLojas] = useState<{ id: string; nome: string }[]>([]);
   const nomeLoja = (id: string) => todasLojas.find((l) => l.id === id)?.nome ?? lojas.find((l) => l.id === id)?.nome ?? "—";
@@ -74,10 +105,30 @@ export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjust
   const [destino, setDestino] = useState("");
   const [salvando, setSalvando] = useState(false);
 
+  /** lê o estoque de agora (pode ter vendido desde que a lista abriu) e TODAS as movimentações */
+  async function lerHistorico() {
+    try {
+      const { data: p } = await supabase.from("produtos").select("estoque_atual").eq("id", produto.id).maybeSingle();
+      if (p) { setAtual(Number(p.estoque_atual)); setContado(String(Number(p.estoque_atual))); }
+      const ms = await fetchAllRows<Movimento>(() => supabase.from("stock_movements").select("id, tipo, quantidade, motivo, created_at, user_id")
+        .eq("produto_id", produto.id).order("created_at", { ascending: false }).order("id"));
+      setBrutos(ms);
+      const ids = [...new Set(ms.map((m) => m.user_id).filter(Boolean))] as string[];
+      if (ids.length) {
+        const { data } = await supabase.from("profiles").select("id, nome").in("id", ids);
+        setNomes(new Map(((data ?? []) as { id: string; nome: string }[]).map((x) => [x.id, x.nome])));
+      }
+    } catch (e) {
+      toast.error("Não foi possível ler o histórico: " + (e as Error).message);
+      setBrutos([]);
+    }
+  }
+  const movs = useMemo(() => (brutos ? comSaldo(brutos, atual) : null), [brutos, atual]);
+  const movsFiltrados = filtrarMov(movs ?? [], filtroMov);
+  const totais = totaisMov(movsFiltrados);
+
   useEffect(() => {
-    supabase.from("stock_movements").select("id, tipo, quantidade, motivo, created_at").eq("produto_id", produto.id)
-      .order("created_at", { ascending: false }).limit(50)
-      .then(({ data }) => setMovs((data ?? []) as Movimento[]));
+    void lerHistorico();
     supabase.rpc("lojas_ativas").then(({ data }) => setTodasLojas((data ?? []) as { id: string; nome: string }[]));
     // o mesmo produto nas outras lojas: mesmo código de barras ou mesmo nome
     (async () => {
@@ -106,6 +157,17 @@ export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjust
     : null;
   const destinos = todasLojas.filter((l) => l.id !== produto.loja_id);
 
+  async function mudarAtivo() {
+    if (ativo && !window.confirm(`Inativar "${produto.titulo}"? Ele some do PDV, mas o histórico continua guardado.`)) return;
+    setSalvando(true);
+    const { data, error } = await supabase.from("produtos").update({ ativo: !ativo }).eq("id", produto.id).select("id");
+    setSalvando(false);
+    if (error) { toast.error(error.message); void lerHistorico(); return; }
+    if (!data?.length) return toast.error("Sem permissão para inativar ou reativar produto.");
+    toast.success(ativo ? "Produto inativado." : "Produto reativado.");
+    onFeito(); onClose();
+  }
+
   async function confirmar() {
     if (aba === "transferir") {
       if (!destino) return toast.error("Escolha a loja de destino.");
@@ -120,21 +182,29 @@ export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjust
       onFeito(); onClose();
       return;
     }
-    let tipo: "entrada" | "devolucao" | "ajuste" | "perda";
+    let tipo: "entrada" | "devolucao" | "perda";
     let quantidade: number;
     if (aba === "balanco") {
       if (novoContado == null || novoContado < 0) return toast.error("Informe a quantidade contada (0 ou mais).");
       if (!diferenca) return toast.info("O estoque já está nessa quantidade. Nada para acertar.");
-      tipo = "ajuste"; quantidade = diferenca;
+      setSalvando(true);
+      // o banco calcula a diferença e recusa se o estoque mudou enquanto contava
+      const { error } = await supabase.rpc("balanco_estoque", { _produto_id: produto.id, _contado: novoContado, _esperado: atual, _motivo: motivo });
+      setSalvando(false);
+      if (error) { toast.error(error.message); void lerHistorico(); return; }
+      toast.success(`Balanço feito. Estoque agora: ${fmtQtd(novoContado)}${un}`);
+      onFeito();
+      // zerou: fica na janela para poder inativar
+      if (novoContado === 0 && podeInativar && ativo) { setAba("resumo"); void lerHistorico(); } else onClose();
+      return;
     } else {
       if (!q || q <= 0) return toast.error("Informe a quantidade (maior que zero).");
       tipo = aba === "entrada" ? (devolucao ? "devolucao" : "entrada") : "perda";
       quantidade = q;
     }
     if (tipo === "perda" && !motivo.trim()) return toast.error("Informe o motivo da perda.");
-    const motivoFinal = motivo.trim() || (tipo === "ajuste" ? "Balanço (contagem do estoque)" : "");
     setSalvando(true);
-    const { data, error } = await supabase.rpc("movimentar_estoque", { _produto_id: produto.id, _tipo: tipo, _quantidade: quantidade, _motivo: motivoFinal });
+    const { data, error } = await supabase.rpc("movimentar_estoque", { _produto_id: produto.id, _tipo: tipo, _quantidade: quantidade, _motivo: motivo.trim() });
     setSalvando(false);
     if (error) return toast.error(error.message);
     toast.success(`Estoque agora: ${fmtQtd(Number(data))}${un}`);
@@ -143,21 +213,22 @@ export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjust
 
   const ABAS: { id: AbaEstoque; nome: string; icone: typeof Boxes; ok: boolean }[] = [
     { id: "resumo", nome: "Resumo", icone: Boxes, ok: true },
-    { id: "entrada", nome: "Entrada", icone: ArrowDownToLine, ok: podeEntrada },
+    { id: "historico", nome: "Histórico", icone: History, ok: true },
+    { id: "entrada", nome: "Entrada", icone: ArrowDownToLine, ok: podeEntrada && ativo },
     { id: "balanco", nome: "Balanço", icone: ClipboardCheck, ok: podeAjustar },
-    { id: "perda", nome: "Perda", icone: PackageMinus, ok: podeAjustar },
-    { id: "transferir", nome: "Transferir", icone: ArrowRightLeft, ok: podeTransferir && atual > 0 },
+    { id: "transferir", nome: "Transferir", icone: ArrowRightLeft, ok: podeTransferir && ativo && atual > 0 },
+    { id: "perda", nome: "Perda", icone: PackageMinus, ok: podeAjustar && ativo },
   ];
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Estoque</DialogTitle>
-          <DialogDescription>{produto.titulo} · {produto.sku} · {nomeLoja(produto.loja_id)}</DialogDescription>
+          <DialogDescription>{produto.titulo} · {produto.sku} · {nomeLoja(produto.loja_id)}{!ativo && " · INATIVO"}</DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-flow-col auto-cols-fr gap-1 rounded-md border p-0.5">
+        <div className="grid grid-cols-3 gap-1 sm:grid-flow-col sm:grid-cols-none sm:auto-cols-fr rounded-md border p-0.5">
           {ABAS.filter((a) => a.ok).map((a) => (
             <button key={a.id} type="button" onClick={() => setAba(a.id)}
               className={cn("flex items-center justify-center gap-1 rounded px-1 py-1.5 text-xs font-semibold sm:text-sm", aba === a.id ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>
@@ -189,25 +260,43 @@ export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjust
               </div>
             )}
             <div>
-              <div className="mb-1 text-xs font-semibold text-muted-foreground">ÚLTIMAS MOVIMENTAÇÕES</div>
-              {movs == null ? <Loader2 className="animate-spin text-muted-foreground" /> : movs.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Nenhuma movimentação.</p>
-              ) : (
-                <ul className="max-h-64 divide-y overflow-y-auto rounded-md border text-sm">
-                  {movs.map((m) => (
-                    <li key={m.id} className="flex justify-between gap-2 px-2 py-1.5">
-                      <div>
-                        <div className="font-medium">{TIPO_MOV[m.tipo] ?? m.tipo}</div>
-                        <div className="text-xs text-muted-foreground">{fmtDate(m.created_at)}{m.motivo ? ` · ${m.motivo}` : ""}</div>
-                      </div>
-                      <div className={Number(m.quantidade) > 0 ? "font-semibold text-success" : "font-semibold text-destructive"}>
-                        {Number(m.quantidade) > 0 ? "+" : ""}{fmtQtd(Number(m.quantidade))}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-xs font-semibold text-muted-foreground">ÚLTIMAS MOVIMENTAÇÕES</span>
+                {(movs?.length ?? 0) > 5 && <button type="button" onClick={() => setAba("historico")} className="text-xs font-semibold text-primary hover:underline">Ver todas ({movs!.length})</button>}
+              </div>
+              <ListaMov movs={movs?.slice(0, 5) ?? null} nomes={nomes} />
             </div>
+            {podeInativar && (
+              <div className={cn("flex flex-wrap items-center justify-between gap-2 rounded-md border p-3", ativo && atual === 0 && "border-warning bg-warning/10")}>
+                <div className="min-w-0 flex-1 basis-56 text-sm">
+                  <b>{ativo ? "Inativar produto" : "Este produto está inativo"}</b>
+                  <p className="text-xs text-muted-foreground">
+                    {!ativo ? "Não aparece no PDV. O histórico continua guardado."
+                      : atual !== 0 ? `Só com estoque zerado. Ainda tem ${fmtQtd(atual)}${un}: faça o balanço antes.`
+                      : "Some do PDV e da lista, mas o histórico continua guardado."}
+                  </p>
+                </div>
+                {ativo && atual !== 0
+                  ? (podeAjustar && <Button size="sm" variant="outline" onClick={() => setAba("balanco")}><ClipboardCheck /> Fazer balanço</Button>)
+                  : <Button size="sm" variant={ativo ? "destructive" : "default"} disabled={salvando} onClick={mudarAtivo}>{ativo ? <><EyeOff /> Inativar</> : <><Eye /> Reativar</>}</Button>}
+              </div>
+            )}
+          </div>
+        ) : aba === "historico" ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1">
+                {FILTROS_MOV.map((f) => (
+                  <button key={f.id} type="button" onClick={() => setFiltroMov(f.id)}
+                    className={cn("rounded-full border px-2.5 py-1 text-xs font-semibold", filtroMov === f.id ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}>{f.nome}</button>
+                ))}
+              </div>
+              <Exportar titulo="Histórico de estoque" subtitulo={`${produto.sku} ${produto.titulo}`}
+                colunas={[{ titulo: "Data" }, { titulo: "Movimentação" }, { titulo: "Motivo" }, { titulo: "Quem fez" }, { titulo: "Quantidade", numero: true }, { titulo: "Estoque depois", numero: true }]}
+                linhas={() => movsFiltrados.map((m) => [fmtDate(m.created_at), TIPO_MOV[m.tipo] ?? m.tipo, m.motivo ?? "", quem(m, nomes), m.quantidade, m.saldo])} />
+            </div>
+            {movs != null && <p className="text-sm text-muted-foreground">{movsFiltrados.length} movimentação(ões) · entrou <b className="text-success">{fmtQtd(totais.entrou)}</b> · saiu <b className="text-destructive">{fmtQtd(totais.saiu)}</b> · em estoque <b className="text-foreground">{fmtQtd(atual)}{un}</b></p>}
+            <ListaMov movs={movs == null ? null : movsFiltrados} nomes={nomes} alto />
           </div>
         ) : (
           <div className="space-y-3">

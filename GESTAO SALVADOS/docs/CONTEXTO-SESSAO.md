@@ -698,3 +698,7 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - **LOTE OUTUBRO lançado e conferido** (20/12): 1.548 itens, 2.811 un., sem erro, negativo ou duplicado; saldo = movimentos em todos os produtos da Monte Sinai.
   Suspeitas para o usuário resolver: 196 dos 394 avulsos entraram com quantidade redonda (20, 30, 50, 100...), parece estimativa, precisa contar; A100552 com 23,64 un.
   (cadastrado 28,64); C-30 em dois cadastros (58 a 119,90 e 59 a 85,00); Kit 2 Filtros Ap-35 com custo 22,62 acima do preço 20,99.
+- **Janela Estoque do produto** (migration **0065**, aplicada): aba Histórico com todas as movimentações (quem fez, saldo depois, filtro, Excel/PDF);
+  `balanco_estoque(produto, contado, esperado)` recusa se o estoque mudou enquanto contava; Inativar no Resumo só com estoque zerado e sem transferência
+  a caminho (gatilho `trg_trava_inativar_produto`); flag nova `produtos.inativar` (restrita; gerentes já ganharam). Filtro Inativos na aba Estoque;
+  botão de estoque também no Cadastro. Próxima migration: 0066. Pendente do usuário: AREIA DE GATO 2KG (A100043, Eldorado) inativa com 30 un.

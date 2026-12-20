@@ -80,3 +80,14 @@ describe("hora da venda na Frente de Caixa", () => {
     expect(horaNoFuturo("00:10", new Date("2026-12-20T02:50:00Z"))).toBe(false); // 23:50 do dia 19
   });
 });
+
+describe("inativar produto e balanço", () => {
+  it("flag no editor, restrita, e o banco recusa inativar com estoque", () => {
+    expect(ACOES_ESPECIAIS.some((a) => a.id === "produtos.inativar")).toBe(true);
+    expect(ACOES_RESTRITAS).toContain("produtos.inativar");
+    const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261220000065_inativar_produto_balanco.sql"), "utf8");
+    for (const a of ACOES_ESPECIAIS) expect(sql).toContain(`'${a.id}'`);
+    expect(sql).toContain("if new.estoque_atual <> 0 then");
+    expect(sql).toContain("not public.pode_inativar_produto()");
+  });
+});
