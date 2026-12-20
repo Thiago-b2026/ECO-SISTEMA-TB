@@ -363,30 +363,60 @@ export async function processarFila(
   let feitos = 0;
   let erros = 0;
   aoProgredir(0, pendentes.length);
-  for (const item of pendentes) {
-    if (parar()) break;
+  let proximo = 0;
+  let aviso: string | undefined;
+  async function trabalhar() {
+   while (!aviso && !parar() && proximo < pendentes.length) {
+    const item = pendentes[proximo++];
     let patch: Record<string, unknown>;
     try {
       patch = await buscarItem(item, lote, cfg, buscar, opcoes.oficial);
     } catch (e) {
       // ML pediu verificação na aba do robô: para tudo (o item continua na fila) e avisa
-      if (e instanceof VerificacaoML) return { feitos, erros, aviso: e.message, viaSite: viaSite() };
+      if (e instanceof VerificacaoML) { aviso = e.message; return; }
       erros++;
       patch = { status: "erro" };
     }
-    await supabase.from("lote_itens").update(limpar(patch)).eq("id", item.id);
+    // consulta oficial: erro fica como erro (dá para reprocessar); o resto já sai pronto, sem conferir um por um
+    if (opcoes.oficial && patch.status !== "erro")
+      patch = { ...patch, ...fecharPelaPlanilha(item, patch as Pick<Item, "status" | "similaridade">) };
+    const { error } = await supabase.from("lote_itens").update(limpar(patch)).eq("id", item.id);
+    if (error) erros++;
     feitos++;
     aoProgredir(feitos, pendentes.length);
+   }
   }
-  return { feitos, erros, viaSite: viaSite() };
+  // na aba do site é um por vez; na consulta oficial, vários juntos
+  await Promise.all(Array.from({ length: opcoes.oficial ? BUSCAS_JUNTAS : 1 }, trabalhar));
+  return { feitos, erros, aviso, viaSite: viaSite() };
 }
 
-/** Itens não achados no ML: entra o que veio na planilha (nome, preço e custo), sem foto. Devolve quantos mudaram. */
+/** Buscas ao mesmo tempo na consulta oficial. */
+const BUSCAS_JUNTAS = 5;
+/** Nota mínima para aproveitar a FOTO de um anúncio parecido. */
+export const NOTA_FOTO = 85;
+
+/**
+ * Similar, não encontrado ou erro, com nome e valor na planilha: fica com o nome e o preço DA PLANILHA e vai para Sucesso.
+ * Do ML aproveita só a foto, e só se o anúncio for bem parecido. null = não se aplica (já é Sucesso ou a planilha não tem valor).
+ */
+export function fecharPelaPlanilha(
+  item: Pick<Item, "termo" | "titulo" | "valor_planilha" | "link_planilha">,
+  achado: Pick<Item, "status" | "similaridade">,
+): Record<string, unknown> | null {
+  const preco = precoDaPlanilha(item);
+  if (preco == null || !["similar", "nao_encontrado", "erro"].includes(achado.status)) return null;
+  const base = { status: "sucesso" as ItemStatus, titulo: item.termo ?? item.titulo, preco_venda: preco };
+  if (achado.status === "similar" && (achado.similaridade ?? 0) >= NOTA_FOTO) return base;
+  return { ...base, similaridade: null, foto_url: null, ml_id: null, ml_link: null, marca: null, preco_ml: null, preco_ml_original: null };
+}
+
+/** Fecha pela planilha os similares, não encontrados e com erro que já foram buscados. Devolve quantos mudaram. */
 export async function usarDadosDaPlanilha(itens: Item[]): Promise<number> {
-  const alvo = itens.filter((i) => (i.status === "nao_encontrado" || i.status === "erro") && precoDaPlanilha(i) != null);
+  const alvo = itens.filter((i) => fecharPelaPlanilha(i, i) != null);
   for (let k = 0; k < alvo.length; k += 20) {
     const rs = await Promise.all(alvo.slice(k, k + 20).map((i) =>
-      supabase.from("lote_itens").update({ status: "sucesso", similaridade: null, titulo: i.termo ?? i.titulo, preco_venda: precoDaPlanilha(i) }).eq("id", i.id)));
+      supabase.from("lote_itens").update(fecharPelaPlanilha(i, i)!).eq("id", i.id)));
     const erro = rs.find((r) => r.error)?.error;
     if (erro) throw new Error(erro.message);
   }

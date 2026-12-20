@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import {
-  camposDoCandidato, carregarConfig, carregarLote, excluirLoteConfirmando, limpar, OCORRENCIA_LABEL, precoDaPlanilha, processarFila, usarDadosDaPlanilha, STATUS_ITEM_LABEL, STATUS_LOTE_LABEL,
+  camposDoCandidato, carregarConfig, carregarLote, excluirLoteConfirmando, limpar, OCORRENCIA_LABEL, precoDaPlanilha, fecharPelaPlanilha, NOTA_FOTO, processarFila, usarDadosDaPlanilha, STATUS_ITEM_LABEL, STATUS_LOTE_LABEL,
   type Candidato, type Item, type ItemStatus, type Lote, type LoteStatus, type Ocorrencia, type Pallet,
 } from "@/lib/lotes";
 import { ARREDONDAMENTO_PADRAO, custoPercentual, lerNumero, margem, precoSugerido, type ConfigArredondamento } from "@/lib/precificacao";
@@ -248,7 +248,7 @@ function DetalheLote() {
     setRodando(true);
     try {
       const r = await processarFila(lote!, cfg, (feitos, total) => setProgresso({ feitos, total }), () => pararRef.current, null, { oficial: true, limite: Number(qtdOficial) || undefined });
-      toast.success(`Busca terminou: ${r.feitos} itens${r.erros ? `, ${r.erros} com erro` : ""}. Confira os Similares antes de aprovar.`, { duration: 10000 });
+      toast.success(`Busca terminou: ${r.feitos} itens${r.erros ? `, ${r.erros} com erro` : ""}. Agora é só clicar em Aprovar sucessos.`, { duration: 10000 });
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -258,9 +258,9 @@ function DetalheLote() {
   }
 
   async function usarPlanilha() {
-    const alvo = itens.filter((i) => (i.status === "nao_encontrado" || i.status === "erro") && precoDaPlanilha(i) != null);
-    if (!alvo.length) return toast.info("Nenhum item não encontrado com preço na planilha.");
-    if (!window.confirm(`Usar o nome, o preço e o custo da planilha em ${alvo.length} item(ns) não encontrado(s)? Eles ficam SEM FOTO e vão para Sucesso, prontos para você aprovar.`)) return;
+    const alvo = itens.filter((i) => fecharPelaPlanilha(i, i) != null);
+    if (!alvo.length) return toast.info("Nenhum item para resolver pela planilha.");
+    if (!window.confirm(`Usar o nome e o preço da planilha em ${alvo.length} item(ns) similares, não encontrados ou com erro? A foto só fica nos bem parecidos (${NOTA_FOTO}% ou mais); os outros ficam sem foto. Todos vão para Sucesso, prontos para você aprovar.`)) return;
     try {
       toast.success(`${await usarDadosDaPlanilha(alvo)} itens com os dados da planilha.`);
     } catch (e) {
@@ -475,8 +475,8 @@ function DetalheLote() {
                   <Button variant="outline" size="sm" title="Abre a busca do site numa aba (traz o preço do ML). Depois de poucas buscas o Mercado Livre costuma pedir verificação." onClick={iniciarRobo} disabled={!contagem.pendente}><ExternalLink /> Buscar abrindo o site</Button>
                 </>
               )}
-              {itens.some((i) => (i.status === "nao_encontrado" || i.status === "erro") && precoDaPlanilha(i) != null) && (
-                <Button variant="outline" size="sm" title="Nome, preço e custo da planilha, sem foto" onClick={usarPlanilha} disabled={rodando}><Check /> Não achados: usar a planilha</Button>
+              {itens.some((i) => fecharPelaPlanilha(i, i) != null) && (
+                <Button variant="outline" size="sm" title="Similares e não encontrados ficam com o nome e o preço da planilha, para aprovar todos juntos" onClick={usarPlanilha} disabled={rodando}><Check /> Resolver o resto pela planilha</Button>
               )}
               <Button variant="outline" size="sm" onClick={() => emMassa(["sucesso"], "aprovado", "Aprovar os {n} itens com Sucesso?")}><Check /> Aprovar sucessos</Button>
               <Button variant="outline" size="sm" onClick={() => emMassa(["nao_encontrado", "erro"], "pendente", "Mandar {n} itens (não encontrados/erro) de volta para a fila?")}><RotateCcw /> Reprocessar</Button>
@@ -571,7 +571,7 @@ function DetalheLote() {
                   onImprimir={() => imprimirItens([i])}
                   onEditar={() => setEditando(i)}
                   onEscolher={(c) => escolherCandidato(i, c)}
-                  onLink={i.link_planilha && extensaoInstalada() && !rodando && ["pendente", "similar", "nao_encontrado", "erro"].includes(i.status) ? () => void buscarPeloLink(i) : undefined}
+                  onLink={i.link_planilha && extensaoInstalada() && !rodando && (["pendente", "similar", "nao_encontrado", "erro"].includes(i.status) || (i.status === "sucesso" && !i.foto_url)) ? () => void buscarPeloLink(i) : undefined}
                   palletNome={palletNome}
                 />
               ))}

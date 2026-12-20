@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
-import { buscarItem, type Candidato, type Lote, type TipoBusca } from "@/lib/lotes";
+import { buscarItem, fecharPelaPlanilha, type Candidato, type Lote, type TipoBusca } from "@/lib/lotes";
 import { ARREDONDAMENTO_PADRAO } from "@/lib/precificacao";
 
 const cand = (id: string, titulo: string, preco: number | null, similaridade: number | null = null): Candidato =>
@@ -70,6 +70,13 @@ describe("robô: nome ou link primeiro", () => {
     const fraco = await roda({ link: [cand("X", "Geladeira Consul", null, 90)] });
     expect(fraco.ordem).toEqual(["link", "nome"]);
     expect(fraco.r).toMatchObject({ status: "nao_encontrado", ml_id: null });
+  });
+  it("fechar pela planilha: nome e preço da planilha; foto só do bem parecido; sucesso não muda", () => {
+    expect(fecharPelaPlanilha(item, { status: "similar", similaridade: 90 })).toEqual({ status: "sucesso", titulo: item.termo, preco_venda: 100 });
+    expect(fecharPelaPlanilha(item, { status: "similar", similaridade: 60 })).toMatchObject({ status: "sucesso", foto_url: null, ml_id: null, preco_venda: 100 });
+    expect(fecharPelaPlanilha(item, { status: "nao_encontrado", similaridade: 30 })).toMatchObject({ status: "sucesso", foto_url: null });
+    expect(fecharPelaPlanilha(item, { status: "sucesso", similaridade: 100 })).toBeNull();
+    expect(fecharPelaPlanilha({ ...item, valor_planilha: null }, { status: "similar", similaridade: 90 })).toBeNull();
   });
   it("sem link na planilha: igual a antes (só nome), e erro sobe", async () => {
     const semLink = { ...item, link_planilha: null };

@@ -684,3 +684,8 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - Corrigido: a busca apagava a categoria da planilha (`camposDoCandidato`); categorias dos 21 itens já buscados devolvidas.
 - Teste real de 20 itens pela consulta oficial: 8 sucesso, 9 similar, 3 não achados, ~1 min, sem verificação. O usuário tinha clicado no botão antigo:
   **Buscar na fila** (destaque) agora é a consulta oficial; a busca pela aba virou "Buscar abrindo o site" (secundário).
+
+## Sessão 20/12/2026 — Lote: modo rápido
+- Conferir Similar um por um tomava muito tempo. Consulta oficial agora faz 5 buscas juntas (60 itens em 20 s, sem erro) e cada item já sai **Sucesso**:
+  exato do link = nome e foto do ML; parecido >= 85 (`NOTA_FOTO`) = foto do ML com nome e preço da planilha; abaixo disso = só planilha, sem foto (`fecharPelaPlanilha`).
+- **Resolver o resto pela planilha**: o mesmo para os que já estavam Similar/Não encontrado/Erro. **Pelo link** também aparece em Sucesso sem foto.
