@@ -692,3 +692,6 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
 - LOTE OUTUBRO (Monte Sinai): busca terminou sem erro (1.525 sucesso, aprovados pelo usuário). O usuário confirmou que os repetidos do estoque vieram deste lote:
   14 itens ligados ao cadastro avulso (`lancado_produto_id`), entrando só a diferença (Faca +43, Forma N18 +7). Chaleira Atacama fica para somar normal (veio de outro lote).
   Vários avulsos têm mais unidades que o lote (C-30, L-99, Creatina, Interruptor, VSP-40, Wanke): falta o usuário contar.
+- **Lançar no estoque não gravava lote grande**: limite de 8 s do site, e 1.548 itens levavam ~80 s (cancelava tudo). Migration **0064** (aplicada): índices hash por nome
+  normalizado e código de barras + `lancar_lote_estoque` em partes de até 4 s, devolvendo `restam`; a tela repete até acabar. Ensaio: ~3 s, 2.811 un.
+  Próxima migration: 0065. Falta o usuário clicar em Lançar de novo e conferirmos as quantidades.
