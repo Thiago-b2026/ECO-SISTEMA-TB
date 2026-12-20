@@ -702,3 +702,9 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   `balanco_estoque(produto, contado, esperado)` recusa se o estoque mudou enquanto contava; Inativar no Resumo só com estoque zerado e sem transferência
   a caminho (gatilho `trg_trava_inativar_produto`); flag nova `produtos.inativar` (restrita; gerentes já ganharam). Filtro Inativos na aba Estoque;
   botão de estoque também no Cadastro. Próxima migration: 0066. Pendente do usuário: AREIA DE GATO 2KG (A100043, Eldorado) inativa com 30 un.
+- **Trava de cadastro repetido** (migration **0066**, aplicada e publicada em 20/12): comparação nova em `src/lib/duplicados.ts`
+  (`compararProdutos`/`indiceParecidos`/`paresRepetidos`: plural, "700 ML"="700ml", ordem das palavras, código de modelo sem medidas, mesmo anúncio ML;
+  220v×127v e EAN diferente nunca juntam). Lote: janela "Conferir antes de lançar" (somar neste / criar novo) → `lancar_lote_estoque(_lote_id, _vinculos)`.
+  Avulso: "É outro produto" pede motivo (gravado em `produtos.motivo_parecido`, aparece na Auditoria). Planilha: situação "Parecido" com escolha por linha.
+  Aba Estoque → "Possíveis repetidos": `juntar_produtos(_fica,_sai)` (precisa inativar + ajustar estoque; move estoque com histórico e inativa o outro)
+  e "Não são o mesmo" (`produtos_nao_repetidos`). Na publicação: Monte Sinai 73 pares (23 fortes), Eldorado 23. Próxima migration: 0067.
