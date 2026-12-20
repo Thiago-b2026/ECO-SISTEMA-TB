@@ -211,7 +211,7 @@ export function EstoqueProdutoDialog({ produto, abaInicial = "resumo", podeAjust
     { id: "historico", nome: "Histórico", icone: History, ok: true },
     { id: "entrada", nome: "Entrada", icone: ArrowDownToLine, ok: podeEntrada && ativo },
     { id: "balanco", nome: "Balanço", icone: ClipboardCheck, ok: podeAjustar },
-    { id: "transferir", nome: "Transferir", icone: ArrowRightLeft, ok: podeTransferir && ativo && atual > 0 },
+    { id: "transferir", nome: lojas.find((l) => l.id === produto.loja_id)?.deposito ? "Enviar p/ loja" : "Transferir", icone: ArrowRightLeft, ok: podeTransferir && ativo && atual > 0 },
     { id: "perda", nome: "Perda", icone: PackageMinus, ok: podeAjustar && ativo },
   ];
 

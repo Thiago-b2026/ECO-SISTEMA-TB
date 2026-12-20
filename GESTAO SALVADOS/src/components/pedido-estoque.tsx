@@ -82,7 +82,7 @@ export function PainelSemEstoque({ lojaId, info, onClose }: { lojaId: string; in
   if (!info.lotes.length && !info.outras.length && info.temAqui)
     return (
       <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 p-3 text-sm">
-        <span>Nenhuma outra loja tem <b>"{info.termo}"</b> em estoque.</span>
+        <span>Nem o Depósito nem outra loja têm <b>"{info.termo}"</b> em estoque.</span>
         <Button size="icon" variant="ghost" className="size-6" onClick={onClose}><X /></Button>
       </div>
     );
@@ -92,10 +92,10 @@ export function PainelSemEstoque({ lojaId, info, onClose }: { lojaId: string; in
         <div>
           {info.zerados.length ? (
             <><div className="font-bold text-destructive">⛔ ESTOQUE ZERADO</div>
-              <div><b>{zeradosTxt}</b> está cadastrado nesta loja, mas está com estoque zerado. Também não tem em nenhuma outra loja nem em lote.</div></>
+              <div><b>{zeradosTxt}</b> está cadastrado nesta loja, mas está com estoque zerado. Também não tem no Depósito, em outra loja nem em lote.</div></>
           ) : (
             <><div className="font-bold text-destructive">⛔ PRODUTO NÃO CADASTRADO</div>
-              <div>Não achei <b>"{info.termo}"</b> nesta loja, em outra loja nem em lote. Confira o nome ou o código.</div></>
+              <div>Não achei <b>"{info.termo}"</b> nesta loja, no Depósito, em outra loja nem em lote. Confira o nome ou o código.</div></>
           )}
         </div>
         <Button size="icon" variant="ghost" className="size-6" onClick={onClose}><X /></Button>
@@ -140,7 +140,7 @@ export function PainelSemEstoque({ lojaId, info, onClose }: { lojaId: string; in
 
       {info.outras.length > 0 && (
         <div className="space-y-1">
-          <div className="font-semibold">🏬 Em outras lojas</div>
+          <div className="font-semibold">🏬 No Depósito / em outras lojas</div>
           <div className="divide-y rounded border bg-background">
             {info.outras.map((o) => (
               <div key={o.produto_id} className="flex flex-wrap items-center gap-2 p-2">

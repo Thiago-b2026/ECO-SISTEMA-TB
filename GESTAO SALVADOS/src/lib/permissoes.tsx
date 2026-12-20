@@ -12,7 +12,7 @@ export type Modulo = "pessoas" | "produtos" | "lotes" | "vendas" | "caixa" | "fi
 export type Acao = "ver" | "inserir" | "editar" | "excluir";
 export type ChaveAcao =
   | "vendas.cancelar" | "vendas.desconto" | "vendas.retroativa" | "vendas.autorizar_desconto" | "vendas.editar" | "vendas.editar_hora" | "caixa.sangria" | "caixa.suprimento"
-  | "produtos.alterar_preco" | "produtos.ajustar_estoque" | "produtos.inativar" | "produtos.ver_custo" | "produtos.produtividade" | "dados.exportar" | "produtos.autorizar_preco";
+  | "produtos.alterar_preco" | "produtos.ajustar_estoque" | "produtos.inativar" | "produtos.ver_custo" | "produtos.produtividade" | "dados.exportar" | "produtos.autorizar_preco" | "produtos.enviar_deposito";
 
 export const MODULOS: { id: Modulo; nome: string; desc: string; grupo: string }[] = [
   { id: "vendas", nome: "Vendas / PDV", desc: "vender no caixa, ver vendas", grupo: "Loja" },
@@ -37,6 +37,7 @@ export const ACOES_ESPECIAIS: { id: ChaveAcao; nome: string; desc: string; grupo
   { id: "caixa.suprimento", nome: "Fazer suprimento", desc: "colocar dinheiro (troco) no caixa", grupo: "Caixa" },
   { id: "produtos.alterar_preco", nome: "Alterar preço de venda", desc: "mudar o preço de um produto", grupo: "Estoque", risco: true },
   { id: "produtos.autorizar_preco", nome: "Autorizar baixa de preço", desc: "quando um lote ou cadastro traz o mesmo produto mais barato, aprova ou nega baixar o preço em todos os locais (preço maior atualiza sozinho) · desligada até você marcar", grupo: "Estoque", risco: true },
+  { id: "produtos.enviar_deposito", nome: "Enviar do Depósito para as lojas", desc: "transfere do Depósito Salvados para a loja e atende os pedidos do PDV feitos ao Depósito (precisa do perfil gerente ou estoquista) · desligada até você marcar", grupo: "Estoque", risco: true },
   { id: "produtos.ajustar_estoque", nome: "Ajustar estoque", desc: "lançar perda, ajuste ou devolução", grupo: "Estoque", risco: true },
   { id: "produtos.inativar", nome: "Inativar e reativar produto", desc: "tira o produto do PDV sem apagar o histórico (só com estoque zerado; precisa do perfil gerente ou estoquista) · desligada até você marcar", grupo: "Estoque", risco: true },
   { id: "produtos.ver_custo", nome: "Ver custo dos produtos", desc: "mostra o custo nas telas e exportações", grupo: "Estoque" },
@@ -52,7 +53,7 @@ const linha = (m: Modulo, v: string) => ({ modulo: m, ver: v.includes("V"), inse
 const mapa = (padrao: string, exc: Partial<Record<Modulo, string>> = {}) =>
   Object.fromEntries(MODULOS.map((m) => [m.id, linha(m.id, exc[m.id] ?? padrao)])) as MapaModulos;
 /** Ações que só valem se o admin marcar uma a uma: ficam fora de "todas" e, sem registro, são NÃO. */
-export const ACOES_RESTRITAS: ChaveAcao[] = ["vendas.retroativa", "vendas.autorizar_desconto", "vendas.editar", "vendas.editar_hora", "produtos.inativar", "produtos.produtividade", "produtos.autorizar_preco"];
+export const ACOES_RESTRITAS: ChaveAcao[] = ["vendas.retroativa", "vendas.autorizar_desconto", "vendas.editar", "vendas.editar_hora", "produtos.inativar", "produtos.produtividade", "produtos.autorizar_preco", "produtos.enviar_deposito"];
 const acoes = (on: ChaveAcao[] | "todas") =>
   Object.fromEntries(ACOES_ESPECIAIS.map((a) => [a.id, on === "todas" ? !ACOES_RESTRITAS.includes(a.id) : on.includes(a.id)])) as MapaAcoes;
 

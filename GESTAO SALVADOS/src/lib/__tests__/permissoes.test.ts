@@ -87,7 +87,7 @@ describe("inativar produto e balanço", () => {
     expect(ACOES_RESTRITAS).toContain("produtos.inativar");
     const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261220000065_inativar_produto_balanco.sql"), "utf8");
     // a lista de ações permitidas no banco fica na migration mais nova que a recria
-    const lista = readFileSync(resolve(process.cwd(), "supabase/migrations/20261220000068_preco_cadastro_unico.sql"), "utf8");
+    const lista = readFileSync(resolve(process.cwd(), "supabase/migrations/20261220000069_enviar_deposito.sql"), "utf8");
     for (const a of ACOES_ESPECIAIS) expect(lista).toContain(`'${a.id}'`);
     expect(sql).toContain("if new.estoque_atual <> 0 then");
     expect(sql).toContain("not public.pode_inativar_produto()");
@@ -101,5 +101,15 @@ describe("baixa de preço no cadastro único", () => {
     const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261220000068_preco_cadastro_unico.sql"), "utf8");
     expect(sql).toContain("if _preco > _atual.preco_venda then");
     expect(sql).toContain("if not (public.pode_autorizar_preco() and public.pode_ver_loja(pp.loja_id)) then");
+  });
+});
+
+describe("enviar do Depósito", () => {
+  it("flag restrita e o banco confere ao transferir e ao responder pedido do Depósito", () => {
+    expect(ACOES_ESPECIAIS.some((a) => a.id === "produtos.enviar_deposito")).toBe(true);
+    expect(ACOES_RESTRITAS).toContain("produtos.enviar_deposito");
+    const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261220000069_enviar_deposito.sql"), "utf8");
+    expect(sql.match(/and deposito\) and not public\.pode_enviar_deposito\(\)/g)?.length).toBe(2);
+    expect(sql).toContain("and (not lo.deposito or public.pode_enviar_deposito())");
   });
 });

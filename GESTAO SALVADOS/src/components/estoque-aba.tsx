@@ -37,7 +37,10 @@ export function PaginaEstoque() {
   const podeCadastrar = podeEstoque || (podeTela("pdv.produtos") && pode("produtos", "inserir"));
   const verCusto = podeEstoque && podeAcao("produtos.ver_custo");
   // transferir: perfil de estoque + flag "Transferências" no editor de permissões
-  const podeTransferir = podeEstoque && podeTela("pdv.transferencias");
+  // do Depósito: também a flag "Enviar do Depósito para as lojas"
+  const ehDeposito = (id?: string | null) => !!lojas.find((l) => l.id === id)?.deposito;
+  const podeTransferirDe = (id?: string | null) => podeEstoque && podeTela("pdv.transferencias") && (!ehDeposito(id) || podeAcao("produtos.enviar_deposito"));
+  const podeTransferir = podeTransferirDe(filtroLoja);
   // inativar/reativar: perfil de estoque + flag "Inativar e reativar produto" (o banco confere de novo)
   const podeInativar = podeEstoque && pode("produtos", "editar") && podeAcao("produtos.inativar");
   const [linhas, setLinhas] = useState<Linha[] | null>(null);
@@ -170,7 +173,7 @@ export function PaginaEstoque() {
         {podeMarcar && marcados.size > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-md border-2 border-primary bg-primary/10 p-2 text-sm">
             <b>{marcados.size} produto(s) marcado(s)</b>
-            <Button size="sm" onClick={() => setTransferir(true)}><ArrowRightLeft /> Transferir marcados</Button>
+            <Button size="sm" onClick={() => setTransferir(true)}><ArrowRightLeft /> {ehDeposito(filtroLoja) ? "Enviar marcados para a loja" : "Transferir marcados"}</Button>
             <Button size="sm" variant="ghost" onClick={() => setMarcados(new Set())}><X /> Desmarcar</Button>
           </div>
         )}
@@ -245,11 +248,11 @@ export function PaginaEstoque() {
 
       {aberto && (
         <EstoqueProdutoDialog key={aberto.id} produto={aberto}
-          podeAjustar={ajustar} podeEntrada={ajustar || podeCadastrar} podeTransferir={podeTransferir} podeInativar={podeInativar} verCusto={verCusto}
+          podeAjustar={ajustar} podeEntrada={ajustar || podeCadastrar} podeTransferir={podeTransferirDe(aberto.loja_id)} podeInativar={podeInativar} verCusto={verCusto}
           onClose={() => setAberto(null)} onFeito={carregar} />
       )}
       {transferir && filtroLoja && (
-        <TransferirMarcadosDialog origem={filtroLoja} nomeOrigem={nomeLoja(filtroLoja)} produtos={selecionados}
+        <TransferirMarcadosDialog origem={filtroLoja} nomeOrigem={nomeLoja(filtroLoja)} deposito={ehDeposito(filtroLoja)} produtos={selecionados}
           onClose={() => setTransferir(false)} onFeito={() => { setMarcados(new Set()); carregar(); }} />
       )}
       {verRepetidos && filtroLoja && (
@@ -270,7 +273,8 @@ export function PaginaEstoque() {
 }
 
 /** Transferir vários produtos de uma vez para outra loja (uma transferência só, com todos os itens). */
-function TransferirMarcadosDialog({ origem, nomeOrigem, produtos, onClose, onFeito }: {
+function TransferirMarcadosDialog({ origem, nomeOrigem, deposito = false, produtos, onClose, onFeito }: {
+  deposito?: boolean;
   origem: string; nomeOrigem: string; produtos: Linha[]; onClose: () => void; onFeito: () => void;
 }) {
   const [destinos, setDestinos] = useState<{ id: string; nome: string }[]>([]);
@@ -304,7 +308,7 @@ function TransferirMarcadosDialog({ origem, nomeOrigem, produtos, onClose, onFei
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Transferir {produtos.length} produto(s)</DialogTitle>
+          <DialogTitle>{deposito ? `Enviar ${produtos.length} produto(s) do Depósito para a loja` : `Transferir ${produtos.length} produto(s)`}</DialogTitle>
           <DialogDescription>Sai do estoque de {nomeOrigem} agora e entra na loja de destino quando ela confirmar o recebimento.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">

@@ -328,7 +328,7 @@ function CadastroProdutos() {
         />
       )}
       {estoque && (
-        <EstoqueProdutoDialog key={estoque.id} produto={estoque} podeInativar={podeInativar} podeAjustar={ajustar} podeEntrada={ajustar || podeCadastrar} podeTransferir={podeEstoque && podeTela("pdv.transferencias")}
+        <EstoqueProdutoDialog key={estoque.id} produto={estoque} podeInativar={podeInativar} podeAjustar={ajustar} podeEntrada={ajustar || podeCadastrar} podeTransferir={podeEstoque && podeTela("pdv.transferencias") && (!lojas.find((l) => l.id === estoque.loja_id)?.deposito || podeAcao("produtos.enviar_deposito"))}
           verCusto={verCusto} onClose={() => setEstoque(null)} onFeito={carregar} />
       )}
       {produtividade && <ProdutividadeCadastroDialog onClose={() => setProdutividade(false)} />}
