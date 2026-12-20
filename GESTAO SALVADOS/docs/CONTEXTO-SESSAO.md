@@ -723,3 +723,8 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   (um pendente por cadastro) com aviso "Baixar preço?" (`AvisoPedidosPreco`, `pedidos_preco_painel`, `responder_pedido_preco`).
   Flag nova restrita `produtos.autorizar_preco` (gerentes ganharam; admin sempre). Ensaio: estoquista/vendedor sem permissão; gerente aprovou e
   baixou nos 3 locais. Próxima migration: 0069. Pendente: Fase 2 (enviar do Depósito / pedido pelo PDV) e Fase 3 (variações).
+- **Cadastro único – Fase 2** (migration **0069**, aplicada e publicada em 20/12): flag restrita `produtos.enviar_deposito`
+  (`pode_enviar_deposito()`; gerente e estoquista com acesso ao Depósito ganharam). `enviar_transferencia` e `responder_pedido_estoque`
+  recusam origem Depósito sem a flag; `pedidos_estoque_painel` só mostra pedidos do Depósito para quem tem. PDV: "No Depósito / em outras lojas"
+  (já vinha de `estoque_outras_lojas`). Estoque com Depósito: "Enviar marcados para a loja"; janela do produto: aba "Enviar p/ loja".
+  Próxima migration: 0070. Pendente: Fase 3 (variações número/cor/voltagem e campos por categoria).
