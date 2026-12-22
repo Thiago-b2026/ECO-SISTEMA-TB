@@ -73,6 +73,16 @@
       "url": "https://portal-grupotb.vercel.app/precificacao"
     },
     {
+      "codigo": "marketing",
+      "nome": "Marketing",
+      "pasta": "MARKETING",
+      "empresa": "Supermix Braz",
+      "descricao": "Quadro do Portal com cartões de marketing. 1º cartão: Locutor de Supermercado (texto colado vira locução; vozes grátis do Google, voz modelada pela ElevenLabs; música de fundo mixada no navegador). Schema marketing, função marketing-locutor",
+      "status": "em-construcao",
+      "schema": "marketing",
+      "url": "https://portal-grupotb.vercel.app/marketing"
+    },
+    {
       "codigo": "metas",
       "nome": "Meta de Vendas e Premiação",
       "pasta": "META-DE-VENDAS",

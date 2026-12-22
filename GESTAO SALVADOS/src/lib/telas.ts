@@ -10,7 +10,7 @@
 import type { AppRole } from "@/lib/auth";
 import type { Modulo } from "@/lib/permissoes";
 
-export type CodigoSistema = "portal" | "pdv" | "rh" | "crm" | "checklist" | "metas" | "pop" | "precificacao" | "supervisor";
+export type CodigoSistema = "portal" | "pdv" | "rh" | "crm" | "checklist" | "metas" | "pop" | "precificacao" | "marketing" | "supervisor";
 
 export interface Sistema {
   codigo: CodigoSistema;
@@ -52,6 +52,8 @@ export const SISTEMAS: Sistema[] = [
   { codigo: "metas", nome: "Meta de Vendas e Premiação", url: "https://metas-grupotb.vercel.app", ordem: 45, ativo: true },
   // POP e Precificação abrem DENTRO do Portal – migration 20261113000026_portal_quadros_pop_precificacao.sql
   { codigo: "pop", nome: "Treinamentos com POP", url: "https://portal-grupotb.vercel.app/pop", ordem: 50, ativo: true },
+  // Marketing (Locutor de Supermercado) abre DENTRO do Portal – migration 20261220000072_marketing_telas.sql
+  { codigo: "marketing", nome: "Marketing", url: "https://portal-grupotb.vercel.app/marketing", ordem: 55, ativo: true },
   { codigo: "precificacao", nome: "Precificação", url: "https://portal-grupotb.vercel.app/precificacao", ordem: 60, ativo: true },
   { codigo: "supervisor", nome: "Meu Supervisor", url: null, ordem: 90, ativo: false },
 ];
@@ -81,6 +83,7 @@ export const GRUPOS: Grupo[] = [
   // Quadros dentro do Portal – migration 20261113000026
   { sistema: "pop", codigo: "treinamentos", nome: "Treinamentos", ordem: 10 },
   { sistema: "precificacao", codigo: "resultados", nome: "Resultados", ordem: 10 },
+  { sistema: "marketing", codigo: "audio", nome: "Áudio e locução", ordem: 10 },
 ];
 
 const TODOS: AppRole[] = ["admin", "gerente", "vendedor", "estoquista"];
@@ -149,6 +152,9 @@ export const TELAS: Tela[] = [
   // Quadros dentro do Portal (migration 20261113000026_portal_quadros_pop_precificacao.sql)
   { codigo: "pop.treinamentos", nome: "POPs, fluxos e workbooks", sistema: "pop", grupo: "treinamentos", rota: "/pop", perfis: [] },
   { codigo: "precificacao.resultados", nome: "Plano, relatório e listas de preço", sistema: "precificacao", grupo: "resultados", rota: "/precificacao", perfis: [] },
+  // Marketing (migration 20261220000072_marketing_telas.sql)
+  { codigo: "marketing.locutor", nome: "Locutor de Supermercado", sistema: "marketing", grupo: "audio", rota: "/marketing/locutor", perfis: [] },
+  { codigo: "marketing.vozes", nome: "Modelar vozes", sistema: "marketing", grupo: "audio", rota: "/marketing/vozes", perfis: [] },
 ];
 
 /** Telas que aparecem no editor (as "somente Admin" e as de sistemas inativos ficam de fora). */

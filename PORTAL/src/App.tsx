@@ -8,6 +8,7 @@ import { irPara, useCaminho } from "./lib/navegacao";
 import { QUADROS } from "./lib/quadros";
 import Login from "./pages/Login";
 import Inicio from "./pages/Inicio";
+import Marketing from "./pages/Marketing";
 import Arquivos from "./pages/Arquivos";
 import Topo from "./components/Topo";
 
@@ -73,7 +74,7 @@ function Logado({ sessao }: { sessao: Session }) {
     recarregar();
   }, [recarregar]);
 
-  const codigo = caminho.slice(1);
+  const [codigo, secao = ""] = caminho.slice(1).split("/");
   const interno = !!codigo && !!QUADROS[codigo]?.interno;
 
   // endereço desconhecido → volta para o início
@@ -90,7 +91,11 @@ function Logado({ sessao }: { sessao: Session }) {
         {sistemas === null ? (
           <p className="mx-auto max-w-5xl px-4 py-10 text-sm text-muted-foreground">Carregando…</p>
         ) : liberado ? (
-          <Arquivos codigo={codigo} admin={admin} />
+          codigo === "marketing" ? (
+            <Marketing codigo={codigo} secao={secao} />
+          ) : (
+            <Arquivos codigo={codigo} admin={admin} />
+          )
         ) : (
           <SemAcesso />
         )}

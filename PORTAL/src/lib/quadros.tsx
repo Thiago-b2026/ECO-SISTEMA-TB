@@ -17,6 +17,8 @@ export const IconeEtiqueta = () => svg(<><path d="M20.59 13.41 13.42 20.58a2 2 0
 export const IconeConversa = () => svg(<path d="M21 11.5a8.38 8.38 0 0 1-9 8.5 8.5 8.5 0 0 1-4-1L3 20l1.1-4.2A8.5 8.5 0 1 1 21 11.5z" />);
 export const IconeRobo = () => svg(<><rect x="4" y="8" width="16" height="12" rx="2" /><path d="M12 4v4" /><circle cx="12" cy="3" r="1" /><path d="M9 14h.01M15 14h.01" /></>);
 export const IconeTrofeu = () => svg(<><path d="M8 21h8" /><path d="M12 17v4" /><path d="M7 4h10v5a5 5 0 0 1-10 0z" /><path d="M17 5h3v2a3 3 0 0 1-3 3" /><path d="M7 5H4v2a3 3 0 0 0 3 3" /></>);
+export const IconeMegafone = () => svg(<><path d="m3 11 15-6v14L3 13z" /><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /><path d="M21 9v4" /></>);
+export const IconeMicrofone = () => svg(<><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><path d="M12 17v5" /><path d="M8 22h8" /></>);
 export const IconeGrade =() => svg(<><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /></>);
 
 export interface InfoQuadro {
@@ -33,6 +35,8 @@ export const QUADROS: Record<string, InfoQuadro> = {
   checklist: { titulo: "Check List Operacional", descricao: "Rotinas, fotos e planos de ação por loja", icone: <IconePrancheta /> },
   metas: { titulo: "Meta de Vendas", descricao: "Metas por loja, ranking e premiação dos vendedores", icone: <IconeTrofeu /> },
   pop: { titulo: "Treinamentos com POP", descricao: "POPs, fluxos, workbooks e vídeos: um cartão por treinamento", icone: <IconeLivro />, interno: true },
+  // Marketing: cartões lá dentro (pages/Marketing.tsx). 1º cartão: Locutor de Supermercado
+  marketing: { titulo: "Marketing", descricao: "Locutor de supermercado e outras ferramentas de divulgação", icone: <IconeMegafone />, interno: true },
   precificacao: { titulo: "Precificação", descricao: "Plano de ação, relatório e listas de preço", icone: <IconeEtiqueta />, interno: true },
 };
 

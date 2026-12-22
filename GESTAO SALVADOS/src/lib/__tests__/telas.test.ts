@@ -30,7 +30,9 @@ const SQL39 = readFileSync(resolve(process.cwd(), "supabase/migrations/202612020
 const SQL44 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261213000044_tela_estoque.sql"), "utf8");
 // tela nova "Auditoria e produtividade" (0059)
 const SQL59 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261217000059_tela_auditoria_produtividade.sql"), "utf8");
-const SQL = `${SQL17}\n${SQL18}\n${SQL23}\n${SQL24}\n${SQL25}\n${SQL26}\n${SQL27}\n${SQL36}\n${SQL37}\n${SQL38}\n${SQL39}\n${SQL44}\n${SQL59}`;
+// quadro Marketing (Locutor de Supermercado) dentro do Portal (0072)
+const SQL72 = readFileSync(resolve(process.cwd(), "supabase/migrations/20261220000072_marketing_telas.sql"), "utf8");
+const SQL = `${SQL17}\n${SQL18}\n${SQL23}\n${SQL24}\n${SQL25}\n${SQL26}\n${SQL27}\n${SQL36}\n${SQL37}\n${SQL38}\n${SQL39}\n${SQL44}\n${SQL59}\n${SQL72}`;
 const CONF18 = readFileSync(resolve(process.cwd(), "supabase/scripts/conferir_portal_antes.sql"), "utf8");
 const CONFERIR = readFileSync(resolve(process.cwd(), "supabase/scripts/conferir_telas_antes.sql"), "utf8");
 const CATALOGO = JSON.parse(readFileSync(resolve(process.cwd(), "../MEU SUPERVISOR/sistemas.json"), "utf8")) as { sistemas: { codigo?: string; nome: string }[] };
@@ -110,14 +112,14 @@ describe("3 níveis: sistema → grupo → tela", () => {
   });
 
   it("editor mostra só sistemas ativos com tela (PDV, RH, Check List, Meta de Vendas, POP e Precificação; o Portal fica de fora até a fase 2)", () => {
-    expect(SISTEMAS_EDITAVEIS.map((s) => s.codigo)).toEqual(["pdv", "rh", "checklist", "metas", "pop", "precificacao"]);
+    expect(SISTEMAS_EDITAVEIS.map((s) => s.codigo)).toEqual(["pdv", "rh", "checklist", "metas", "pop", "marketing", "precificacao"]);
   });
 
   it("menu Sistemas: só os sistemas em que ele tem pelo menos uma tela", () => {
     expect(sistemasDoUsuario({ admin: false, liberadas: new Set(["pdv.pdv"]) }).map((s) => s.codigo)).toEqual(["pdv"]);
     expect(sistemasDoUsuario({ admin: false, liberadas: new Set(["rh.global"]) }).map((s) => s.codigo)).toEqual(["rh"]);
     expect(sistemasDoUsuario({ admin: false, liberadas: nada })).toEqual([]);
-    expect(sistemasDoUsuario({ admin: true, liberadas: nada }).map((s) => s.codigo)).toEqual(["pdv", "rh", "checklist", "metas", "pop", "precificacao"]);
+    expect(sistemasDoUsuario({ admin: true, liberadas: nada }).map((s) => s.codigo)).toEqual(["pdv", "rh", "checklist", "metas", "pop", "marketing", "precificacao"]);
     expect(sistemasDoUsuario({ admin: false, liberadas: new Set(["metas.meu_desempenho"]) }).map((s) => s.codigo)).toEqual(["metas"]);
     expect(sistemasDoUsuario({ admin: false, liberadas: new Set(["precificacao.resultados"]) }).map((s) => s.codigo)).toEqual(["precificacao"]);
     expect(sistemasDoUsuario({ admin: false, liberadas: new Set(["checklist.hoje"]) }).map((s) => s.codigo)).toEqual(["checklist"]);
@@ -203,7 +205,8 @@ ${bloco(SQL26)}
 ${bloco(SQL27)}
 ${bloco(SQL37)}
 ${bloco(SQL44)}
-${bloco(SQL59)}`;
+${bloco(SQL59)}
+${bloco(SQL72)}`;
     const mapa = new Map([...ta.matchAll(/\('([a-z_]+\.[a-z_]+)',\s+array\[([^\]]+)\]\)/g)].map((m) => [m[1], m[2].replace(/'/g, "").split(",")]));
     expect([...mapa.keys()].sort()).toEqual(TELAS.map((t) => t.codigo).sort());
     for (const m of SQL18.matchAll(/\('((?:pdv|rh)\.[a-z_]+)',\s+'([a-z_]+)',\s+(?:array|true|false)/g)) {

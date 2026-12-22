@@ -32,7 +32,7 @@ export function voltarUmNivel() {
   const pasta = p.get("t") ?? "";
   if (p.get("a")) irPara(enderecoDoQuadro(codigo, pasta));
   else if (pasta) irPara(enderecoDoQuadro(codigo));
-  else irPara("/");
+  else irPara("/" + codigo.split("/").slice(0, -1).join("/")); // /precificacao/precos → /precificacao → /
 }
 
 export function useCaminho() {
