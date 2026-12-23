@@ -745,3 +745,6 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   ficha na mesma loja. Front: `src/lib/cadastro-locais.ts`; com busca digitada, zerados aparecem. `limpar_nome_produto` + gatilho
   `trg_a_limpa_titulo` (produtos e lote_itens) = `src/lib/limpar-nome.ts` (manter iguais); 36 nomes com avaliação/preço/repetição corrigidos.
   Lote e avulso novos ainda entram na loja escolhida em "Loja atual" (não vão sozinhos para o Depósito). Próxima migration: 0075.
+- **Lotes em todos os locais** (migration **0075**, aplicada e publicada em 23/12): a aba Lotes não filtra mais pela "Loja atual" (`listarLotes()`),
+  tem coluna "Local" e filtro "Todos os locais"; a RLS continua: cada um vê os lotes dos locais liberados. `cadastro_outros_locais` devolve
+  `lote_id`, para o filtro por lote do Estoque funcionar no Depósito. Lançar o lote continua entrando no local do lote. Próxima migration: 0076.
