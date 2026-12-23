@@ -738,3 +738,10 @@ Leia este arquivo inteiro antes de qualquer coisa. Depois `CLAUDE.md`, `docs/esc
   se a categoria tem campos, lista de variações → `criar_produto_variacoes` (cada variação = produto com SKU/estoque, nome "Base 40 Preto").
   Editar produto: `definir_atributos` cobra os obrigatórios. Lote/planilha/existentes ficam como estão. Front: `src/lib/categorias.ts`,
   `src/components/variacoes-campos.tsx`, `src/components/campos-categoria-admin.tsx`. Próxima migration: 0072. As 3 fases do plano concluídas.
+- **Cadastro em todos os locais + limpeza de nomes** (migrations **0073** e **0074**, aplicadas e publicadas em 23/12): o usuário confirmou o
+  modelo multiloja: um cadastro só, visível em qualquer local com estoque 0; estoque só muda com entrada/transferência.
+  `cadastro_outros_locais(_loja)` (jsonb; tira o que já tem mesmo nome/EAN ali) e `garantir_ficha(_produto,_loja)` (cria a ficha do local só ao
+  abrir; `produtos.ficha_auto` não conta na produtividade). NÃO criar todas as fichas de uma vez: `vincular_catalogo` recusa cadastros com
+  ficha na mesma loja. Front: `src/lib/cadastro-locais.ts`; com busca digitada, zerados aparecem. `limpar_nome_produto` + gatilho
+  `trg_a_limpa_titulo` (produtos e lote_itens) = `src/lib/limpar-nome.ts` (manter iguais); 36 nomes com avaliação/preço/repetição corrigidos.
+  Lote e avulso novos ainda entram na loja escolhida em "Loja atual" (não vão sozinhos para o Depósito). Próxima migration: 0075.
