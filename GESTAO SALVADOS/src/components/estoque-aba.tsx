@@ -81,7 +81,7 @@ export function PaginaEstoque() {
       // local ainda sem estoque (ex.: Depósito novo): mostra o cadastro inteiro em vez de uma lista vazia
       if (fora.length && !data.some((p) => p.ativo && Number(p.estoque_atual) > 0)) setFiltro("todos");
       // nomes dos lotes de onde vieram os produtos (para o filtro "Lote")
-      const ids = [...new Set(data.map((p) => p.lote_id).filter(Boolean))] as string[];
+      const ids = [...new Set([...data, ...fora].map((p) => p.lote_id).filter(Boolean))] as string[];
       if (ids.length) {
         const { data: ls } = await supabase.from("lotes").select("id, nome, created_at").in("id", ids).order("created_at", { ascending: false });
         setLotes((ls ?? []) as { id: string; nome: string }[]);
@@ -114,7 +114,7 @@ export function PaginaEstoque() {
 
   const todos = useMemo<Linha[]>(() => [
     ...(linhas ?? []),
-    ...deFora.map((d) => ({ ...d, loja_id: filtroLoja ?? "", custo_unit: null, estoque_atual: 0, ativo: true, lote_id: null })),
+    ...deFora.map((d) => ({ ...d, loja_id: filtroLoja ?? "", custo_unit: null, estoque_atual: 0, ativo: true, lote_id: d.lote_id ?? null })),
   ].sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR")), [linhas, deFora, filtroLoja]);
 
   const visiveis = useMemo(() => {
@@ -122,7 +122,8 @@ export function PaginaEstoque() {
     return todos.filter((p) => {
       const q = Number(p.estoque_atual);
       if (p.ativo === (filtro === "inativos")) return false;
-      if (!passaEstoque(q, filtro === "com", busca)) return false;
+      // lote de outro local escolhido no filtro: mostra os produtos dele mesmo com estoque 0 aqui
+      if (!passaEstoque(q, filtro === "com" && !(filtroLote && p.outros), busca)) return false;
       if (filtro === "zerados" && q > 0) return false;
       if (filtroLote && p.lote_id !== filtroLote) return false;
       return !t || p.titulo.toLowerCase().includes(t) || p.sku.toLowerCase().includes(t) || (p.codigo_barras ?? "").includes(t);

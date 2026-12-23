@@ -7,7 +7,7 @@ export interface EstoqueFora { loja: string; estoque: number }
 export interface CadastroDeFora {
   /** id da ficha de OUTRO local: antes de usar aqui, chame garantirFicha */
   id: string; sku: string; titulo: string; codigo_barras: string | null; categoria: string | null; grade: string;
-  preco_venda: number; preco_de: number | null; foto_url: string | null; unidade: string; outros: EstoqueFora[];
+  preco_venda: number; preco_de: number | null; foto_url: string | null; unidade: string; lote_id?: string | null; outros: EstoqueFora[];
 }
 
 export async function cadastroDeOutrosLocais(lojaId: string): Promise<CadastroDeFora[]> {

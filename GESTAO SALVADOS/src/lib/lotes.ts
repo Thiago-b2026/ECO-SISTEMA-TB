@@ -136,12 +136,9 @@ export interface Pallet {
 
 // ------------------------------------------------------------ leitura
 /** filtroLoja null = todas as lojas que o usuário pode ver */
-export async function listarLotes(filtroLoja: string | null): Promise<LoteResumo[]> {
-  return fetchAllRows<LoteResumo>(() => {
-    let q = supabase.from("lotes_resumo").select("*").order("created_at", { ascending: false });
-    if (filtroLoja) q = q.eq("loja_id", filtroLoja);
-    return q;
-  });
+/** Lotes de TODOS os locais liberados para a pessoa (a RLS confere). O lote aparece em qualquer loja; a coluna "Local" diz onde está o estoque. */
+export async function listarLotes(): Promise<LoteResumo[]> {
+  return fetchAllRows<LoteResumo>(() => supabase.from("lotes_resumo").select("*").order("created_at", { ascending: false }).order("id"));
 }
 
 /**

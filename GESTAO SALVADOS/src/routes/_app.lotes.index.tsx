@@ -32,7 +32,9 @@ type Filtro = "todos" | "manual" | "planilha";
 export function PaginaLotes() {
   const { role } = useAuth();
   const gestor = role === "admin" || role === "gerente";
-  const { filtroLoja, lojas } = useLoja();
+  const { filtroLoja } = useLoja();
+  /** "" = todos os locais */
+  const [local, setLocal] = useState("");
   const [lotes, setLotes] = useState<LoteResumo[] | null>(null);
   const [produtividade, setProdutividade] = useState(false);
   const [novo, setNovo] = useState(false);
@@ -66,7 +68,7 @@ export function PaginaLotes() {
   async function carregar() {
     setLotes(null);
     try {
-      setLotes(await listarLotes(filtroLoja));
+      setLotes(await listarLotes());
     } catch (e) {
       toast.error("Não foi possível carregar os lotes: " + (e as Error).message);
       setLotes([]);
@@ -74,11 +76,13 @@ export function PaginaLotes() {
   }
   useEffect(() => {
     carregar();
-  }, [filtroLoja]);
+  }, []);
 
-  const visiveis = useMemo(() => (lotes ?? []).filter((l) => filtro === "todos" || l.tipo === filtro), [lotes, filtro]);
+  const locais = useMemo(() => [...new Map((lotes ?? []).map((l) => [l.loja_id, l.loja_nome])).entries()], [lotes]);
+  const doLocal = useMemo(() => (lotes ?? []).filter((l) => !local || l.loja_id === local), [lotes, local]);
+  const visiveis = useMemo(() => doLocal.filter((l) => filtro === "todos" || l.tipo === filtro), [doLocal, filtro]);
   const kpi = (status: LoteResumo["status"]) => {
-    const ls = (lotes ?? []).filter((l) => l.status === status);
+    const ls = doLocal.filter((l) => l.status === status);
     return { qtd: ls.length, valor: ls.reduce((s, l) => s + Number(l.valor_venda), 0) };
   };
   const kpis = [
@@ -93,7 +97,7 @@ export function PaginaLotes() {
         <div>
           <h1 className="text-2xl font-bold">Lotes</h1>
           <p className="text-sm text-muted-foreground">
-            Precificação dos lotes com busca no Mercado Livre · {filtroLoja ? lojas.find((l) => l.id === filtroLoja)?.nome : "todas as lojas"}
+            Os lotes aparecem em todos os locais. A coluna "Local" mostra onde está o estoque de cada um.
           </p>
         </div>
         <div className="flex gap-2">
@@ -138,9 +142,15 @@ export function PaginaLotes() {
                 {f === "todos" ? "Todos" : f === "manual" ? "Sem planilha" : "Com planilha"}
               </Button>
             ))}
+            {locais.length > 1 && (
+              <select value={local} onChange={(e) => setLocal(e.target.value)} className="h-8 rounded-md border bg-background px-2 text-sm" title="Mostrar só os lotes de um local">
+                <option value="">Todos os locais</option>
+                {locais.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
+              </select>
+            )}
           </div>
           <div className="flex gap-2">
-            <Exportar titulo="Lotes" colunas={[{ titulo: "Lote" }, { titulo: "Loja" }, { titulo: "Tipo" }, { titulo: "Criado em" }, { titulo: "Itens", numero: true }, { titulo: "Variedade", numero: true }, { titulo: "Pallets", numero: true }, { titulo: "Valor de venda (R$)", numero: true }, { titulo: "Situação" }]}
+            <Exportar titulo="Lotes" colunas={[{ titulo: "Lote" }, { titulo: "Local" }, { titulo: "Tipo" }, { titulo: "Criado em" }, { titulo: "Itens", numero: true }, { titulo: "Variedade", numero: true }, { titulo: "Pallets", numero: true }, { titulo: "Valor de venda (R$)", numero: true }, { titulo: "Situação" }]}
               linhas={() => visiveis.map((l) => [l.nome, l.loja_nome, l.tipo === "planilha" ? "Com planilha" : "Sem planilha", fmtDateOnly(l.created_at), l.total_itens, l.produtos_unicos, l.qtd_pallets, Number(l.valor_venda), STATUS_LOTE_LABEL[l.status]])} />
             <Button size="sm" variant="ghost" onClick={carregar}>
               <RefreshCw /> Atualizar
@@ -158,7 +168,7 @@ export function PaginaLotes() {
               <thead className="text-left text-muted-foreground">
                 <tr className="border-b">
                   <th className="py-2 pr-2">Lote</th>
-                  {!filtroLoja && <th className="py-2 pr-2">Loja</th>}
+                  <th className="py-2 pr-2" title="Onde entra o estoque deste lote">Local</th>
                   <th className="py-2 pr-2">Criado em</th>
                   <th className="py-2 pr-2 text-right">Itens</th>
                   <th className="py-2 pr-2 text-right">Variedade</th>
@@ -182,7 +192,7 @@ export function PaginaLotes() {
                           {l.nome}
                         </Link>
                       </td>
-                      {!filtroLoja && <td className="py-2 pr-2 whitespace-nowrap">{l.loja_nome}</td>}
+                      <td className={cn("py-2 pr-2 whitespace-nowrap", l.loja_id === filtroLoja && "font-semibold")}>{l.loja_nome}</td>
                       <td className="py-2 pr-2 whitespace-nowrap">{fmtDateOnly(l.created_at)}</td>
                       <td className="py-2 pr-2 text-right">{l.total_itens}</td>
                       <td className="py-2 pr-2 text-right">{l.produtos_unicos}</td>

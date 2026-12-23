@@ -236,7 +236,7 @@ function DetalheLote() {
       // conferência falhou: segue como antes (o banco ainda soma nome igual e código de barras igual)
       toast.warning("Não deu para conferir os parecidos: " + (e as Error).message);
     }
-    if (!window.confirm(`Lançar os itens APROVADOS deste lote no estoque da loja? (até ${prontos.length} produtos; os que já foram lançados são ignorados. Produto que já existe na loja — mesmo código de barras ou nome — recebe a quantidade em vez de virar outro cadastro.)`)) return;
+    if (!window.confirm(`Lançar os itens APROVADOS deste lote no estoque de ${nomeLoja ?? "loja do lote"}? (até ${prontos.length} produtos; os que já foram lançados são ignorados. Produto que já existe na loja — mesmo código de barras ou nome — recebe a quantidade em vez de virar outro cadastro.)`)) return;
     await executarLancamento({});
   }
 
