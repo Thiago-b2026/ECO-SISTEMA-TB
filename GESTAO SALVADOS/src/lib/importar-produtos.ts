@@ -1,5 +1,6 @@
 // Cadastro de produtos em lote por planilha (tela Produtos → Cadastro).
 // O modelo é o mesmo da planilha de lote (Pallet, Qtd, Condição, Descrição, Valor Unit…), mais o código de barras no fim.
+import { limparNomeProduto } from "@/lib/limpar-nome";
 import { colunaParaIndice, custoPercentual, lerNumero } from "@/lib/precificacao";
 import { acharDuplicado, indiceParecidos, normalizarNome, unificarLinhas, type Comparavel, type Parecido } from "@/lib/duplicados";
 import type { Linha } from "@/lib/planilha";
@@ -126,7 +127,7 @@ export function lerLinhasProdutos(linhas: Linha[], mapa?: MapaColunas, percCusto
   for (let r = inicio; r < linhas.length; r++) {
     const l = linhas[r] ?? [];
     if (l.every((x) => x == null || String(x).trim() === "")) continue;
-    const nome = String(val(l, "titulo") ?? "").replace(/\s+/g, " ").trim();
+    const nome = limparNomeProduto(String(val(l, "titulo") ?? ""));
     const preco = lerNumero(val(l, "preco"));
     const qtdTxt = String(val(l, "quantidade") ?? "").trim();
     const qtd = qtdTxt ? lerNumero(qtdTxt) : 0;

@@ -13,6 +13,7 @@ import { fetchAllRows } from "@/lib/fetch-all";
 import { fmtBRL } from "@/lib/format";
 import { lerNumero } from "@/lib/precificacao";
 import { cn } from "@/lib/utils";
+import { cadastroDeOutrosLocais, garantirFicha, passaEstoque, textoOutros, type CadastroDeFora, type EstoqueFora } from "@/lib/cadastro-locais";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +25,9 @@ import { PaginaTransferencias } from "@/routes/_app.transferencias";
 import { RepetidosDialog } from "@/components/repetidos-dialog";
 import { MesmoCadastroDialog, ligarAoDestino, parecidosNoDestino, type PerguntaMesmo, type ParecidoDestino } from "@/components/mesmo-cadastro";
 
-interface Linha extends ProdutoEstoque { foto_url: string | null; grade: string; ativo: boolean; lote_id: string | null }
+interface Linha extends ProdutoEstoque { foto_url: string | null; grade: string; ativo: boolean; lote_id: string | null;
+  /** só cadastro: produto de outro local que ainda não tem ficha aqui (estoque 0) */
+  outros?: EstoqueFora[] }
 
 const fmtQtd = (n: number) => Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
@@ -45,6 +48,9 @@ export function PaginaEstoque() {
   // inativar/reativar: perfil de estoque + flag "Inativar e reativar produto" (o banco confere de novo)
   const podeInativar = podeEstoque && pode("produtos", "editar") && podeAcao("produtos.inativar");
   const [linhas, setLinhas] = useState<Linha[] | null>(null);
+  /** cadastrados em outro local e ainda sem ficha neste: aparecem com estoque 0 */
+  const [deFora, setDeFora] = useState<CadastroDeFora[]>([]);
+  const [abrindo, setAbrindo] = useState("");
   const [lotes, setLotes] = useState<{ id: string; nome: string }[]>([]);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<"com" | "zerados" | "todos" | "inativos">("com");
@@ -69,7 +75,11 @@ export function PaginaEstoque() {
         if (filtroLoja) q = q.eq("loja_id", filtroLoja);
         return q;
       });
+      const fora = filtroLoja ? await cadastroDeOutrosLocais(filtroLoja).catch((e) => { toast.error("Não carreguei o cadastro dos outros locais: " + (e as Error).message); return []; }) : [];
+      setDeFora(fora);
       setLinhas(data);
+      // local ainda sem estoque (ex.: Depósito novo): mostra o cadastro inteiro em vez de uma lista vazia
+      if (fora.length && !data.some((p) => p.ativo && Number(p.estoque_atual) > 0)) setFiltro("todos");
       // nomes dos lotes de onde vieram os produtos (para o filtro "Lote")
       const ids = [...new Set(data.map((p) => p.lote_id).filter(Boolean))] as string[];
       if (ids.length) {
@@ -84,19 +94,40 @@ export function PaginaEstoque() {
       setAReceber(count ?? 0);
     } else setAReceber(0);
   }
-  useEffect(() => { carregar(); setMarcados(new Set()); }, [filtroLoja]);
+  useEffect(() => { setFiltro("com"); setDeFora([]); carregar(); setMarcados(new Set()); }, [filtroLoja]);
+
+  /** Produto só de cadastro: cria a ficha deste local (estoque 0) na hora de usar. */
+  async function abrir(p: Linha) {
+    if (!p.outros) return setAberto(p);
+    if (!filtroLoja || abrindo) return;
+    if (!podeCadastrar) return void toast.info(`${textoOutros(p.outros)}. Peça uma transferência ou fale com o estoque.`);
+    setAbrindo(p.id);
+    try {
+      const id = await garantirFicha(p.id, filtroLoja);
+      const { data, error } = await supabase.from("produtos").select("*").eq("id", id).single();
+      if (error) throw error;
+      setAberto(data as Linha);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally { setAbrindo(""); }
+  }
+
+  const todos = useMemo<Linha[]>(() => [
+    ...(linhas ?? []),
+    ...deFora.map((d) => ({ ...d, loja_id: filtroLoja ?? "", custo_unit: null, estoque_atual: 0, ativo: true, lote_id: null })),
+  ].sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR")), [linhas, deFora, filtroLoja]);
 
   const visiveis = useMemo(() => {
     const t = busca.trim().toLowerCase();
-    return (linhas ?? []).filter((p) => {
+    return todos.filter((p) => {
       const q = Number(p.estoque_atual);
       if (p.ativo === (filtro === "inativos")) return false;
-      if (filtro === "com" && q <= 0) return false;
+      if (!passaEstoque(q, filtro === "com", busca)) return false;
       if (filtro === "zerados" && q > 0) return false;
       if (filtroLote && p.lote_id !== filtroLote) return false;
       return !t || p.titulo.toLowerCase().includes(t) || p.sku.toLowerCase().includes(t) || (p.codigo_barras ?? "").includes(t);
     });
-  }, [linhas, busca, filtro, filtroLote]);
+  }, [todos, busca, filtro, filtroLote]);
 
   // mudou a busca, o filtro ou a loja: volta para a página 1
   useEffect(() => { setPagina(1); }, [busca, filtro, filtroLote, filtroLoja, porPagina]);
@@ -124,7 +155,7 @@ export function PaginaEstoque() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-2xl font-bold">Estoque</h2>
-          <p className="text-sm text-muted-foreground">Só o que está aqui aparece no PDV. Produto de lote entra pelo botão "Lançar no estoque" dentro do lote.</p>
+          <p className="text-sm text-muted-foreground">O cadastro aparece em todos os locais; o estoque de cada um só muda com entrada ou transferência. Produto de lote entra pelo botão "Lançar no estoque" dentro do lote.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {podeEstoque && (
@@ -202,19 +233,20 @@ export function PaginaEstoque() {
                       <input type="checkbox" className="size-4 accent-primary" disabled={q <= 0 || !p.ativo} checked={marcados.has(p.id)} onChange={() => alternar(p.id)}
                         title={q <= 0 ? "Sem estoque para transferir" : "Marcar para transferir"} />
                     )}
-                    <button type="button" onClick={() => setAberto(p)} title="Abrir o estoque deste produto"
+                    <button type="button" onClick={() => abrir(p)} title="Abrir o estoque deste produto"
                       className="flex min-w-0 flex-1 basis-56 gap-2 rounded text-left hover:bg-muted/60">
                       {p.foto_url ? <img src={p.foto_url} alt="" className="size-10 shrink-0 rounded bg-white object-contain" /> : <div className="size-10 shrink-0 rounded bg-muted" />}
                       <div className="min-w-0">
                         <div className="font-medium leading-snug">{p.titulo}</div>
                         <div className="text-xs text-muted-foreground">{p.sku}{p.codigo_barras ? ` · ${p.codigo_barras}` : ""} · grade {p.grade}{!filtroLoja ? ` · ${nomeLoja(p.loja_id)}` : ""}</div>
+                        {p.outros && <div className="text-xs font-medium text-primary">{textoOutros(p.outros)}</div>}
                       </div>
                     </button>
                     <div className="ml-auto flex items-center gap-3 text-sm">
                       <div className={cn("w-20 text-right text-lg font-bold", q <= 0 && "text-destructive")}><span className="mr-1 text-xs font-normal text-muted-foreground md:hidden">estoque</span>{fmtQtd(q)}</div>
                       <div className="w-24 text-right whitespace-nowrap">{fmtBRL(Number(p.preco_venda))}</div>
                       <div className="hidden w-28 text-right whitespace-nowrap text-muted-foreground sm:block">{fmtBRL(Math.max(0, q) * Number(p.preco_venda))}</div>
-                      <Button size="icon" variant="outline" className="size-9" title="Estoque: histórico, entrada, balanço, perda e transferir" onClick={() => setAberto(p)}><Boxes /></Button>
+                      <Button size="icon" variant="outline" className="size-9" title="Estoque: histórico, entrada, balanço, perda e transferir" disabled={abrindo === p.id} onClick={() => abrir(p)}>{abrindo === p.id ? <Loader2 className="animate-spin" /> : <Boxes />}</Button>
                     </div>
                   </li>
                 );

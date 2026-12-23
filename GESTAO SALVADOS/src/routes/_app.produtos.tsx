@@ -30,6 +30,8 @@ import { baixarModeloProdutos } from "@/lib/importar-produtos";
 import { usePermissoes } from "@/lib/permissoes";
 import { ABAS_PRODUTOS, abasLiberadas, type AbaProdutos } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+import { limparNomeProduto } from "@/lib/limpar-nome";
+import { cadastroDeOutrosLocais, garantirFicha, passaEstoque, textoOutros, type CadastroDeFora, type EstoqueFora } from "@/lib/cadastro-locais";
 import { camposDaCategoria, camposFaltando, categoriasParaEscolher, nomeComVariacao, useCamposCategoria, type Atributos } from "@/lib/categorias";
 import { CamposAtributos, ListaVariacoes, ListasDeOpcoes, variacaoVazia, type Variacao } from "@/components/variacoes-campos";
 import { PaginaMercadologico } from "@/routes/_app.mercadologico";
@@ -103,6 +105,8 @@ export interface Produto {
   cfop: string;
   origem: number;
   unidade: string;
+  /** só cadastro: produto de outro local que ainda não tem ficha aqui (estoque 0) */
+  outros?: EstoqueFora[];
 }
 
 /** Aba CADASTRO: lista de produtos, estoque, etiquetas, inativar/reativar e excluir. */
@@ -117,6 +121,9 @@ function CadastroProdutos() {
   const verCusto = podeEstoque && podeAcao("produtos.ver_custo");
   const ajustar = podeEstoque && podeAcao("produtos.ajustar_estoque");
   const [produtos, setProdutos] = useState<Produto[] | null>(null);
+  /** cadastrados em outro local e ainda sem ficha neste: aparecem com estoque 0 */
+  const [deFora, setDeFora] = useState<CadastroDeFora[]>([]);
+  const [abrindo, setAbrindo] = useState("");
   const [busca, setBusca] = useState("");
   const [soComEstoque, setSoComEstoque] = useState(true);
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
@@ -168,7 +175,11 @@ function CadastroProdutos() {
         if (filtroLoja) q = q.eq("loja_id", filtroLoja);
         return q;
       });
+      const fora = filtroLoja ? await cadastroDeOutrosLocais(filtroLoja).catch((e) => { toast.error("Não carreguei o cadastro dos outros locais: " + (e as Error).message); return []; }) : [];
+      setDeFora(fora);
       setProdutos(ps);
+      // local ainda sem estoque (ex.: Depósito novo): mostra o cadastro inteiro em vez de uma lista vazia
+      if (fora.length && !ps.some((p) => p.ativo && Number(p.estoque_atual) > 0)) setSoComEstoque(false);
       if (podeExcluir) {
         // sem a migration 0022 a função não existe: só não mostra o botão Excluir
         const { data } = await supabase.rpc("produtos_excluiveis", { _loja_id: filtroLoja });
@@ -180,17 +191,40 @@ function CadastroProdutos() {
     }
   }
   useEffect(() => {
+    setSoComEstoque(true);
+    setDeFora([]);
     carregar();
     setSelecionados(new Set());
   }, [filtroLoja]);
 
+  /** Produto só de cadastro: cria a ficha deste local (estoque 0) na hora de usar. */
+  async function comFicha(p: Produto, abrir: (p: Produto) => void) {
+    if (!p.outros) return abrir(p);
+    if (!filtroLoja || abrindo) return;
+    if (!podeCadastrar) return toast.info(`${textoOutros(p.outros)}. Peça uma transferência ou fale com o estoque.`);
+    setAbrindo(p.id);
+    try {
+      const id = await garantirFicha(p.id, filtroLoja);
+      const { data, error } = await supabase.from("produtos").select("*").eq("id", id).single();
+      if (error) throw error;
+      abrir(data as Produto);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally { setAbrindo(""); }
+  }
+
+  const todos = useMemo<Produto[]>(() => [
+    ...(produtos ?? []),
+    ...deFora.map((d) => ({ ...d, loja_id: filtroLoja ?? "", custo_unit: null, estoque_atual: 0, ativo: true, ncm: null, cest: null, cfop: "", origem: 0 })),
+  ], [produtos, deFora, filtroLoja]);
+
   const visiveis = useMemo(() => {
     const t = busca.trim().toLowerCase();
-    return (produtos ?? []).filter(
+    return todos.filter(
       (p) => (situacao === "todos" || p.ativo === (situacao === "ativos")) &&
-        (!soComEstoque || p.estoque_atual > 0) && (!t || p.titulo.toLowerCase().includes(t) || p.sku.toLowerCase().includes(t) || (p.codigo_barras ?? "").includes(t)),
+        passaEstoque(Number(p.estoque_atual), soComEstoque, busca) && (!t || p.titulo.toLowerCase().includes(t) || p.sku.toLowerCase().includes(t) || (p.codigo_barras ?? "").includes(t)),
     );
-  }, [produtos, busca, soComEstoque, situacao]);
+  }, [todos, busca, soComEstoque, situacao]);
 
   const totalUn = visiveis.reduce((s, p) => s + Number(p.estoque_atual), 0);
   const totalVenda = visiveis.reduce((s, p) => s + Number(p.estoque_atual) * Number(p.preco_venda), 0);
@@ -218,7 +252,7 @@ function CadastroProdutos() {
           {podeCadastrar && <Button onClick={() => setNovo(true)} disabled={!filtroLoja && lojas.length > 1}><PackagePlus /> Produto avulso</Button>}
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">Produtos de lote entram aqui pelo botão "Lançar no estoque" dentro do lote. Produto inativo some da busca do PDV, mas continua nos relatórios.</p>
+      <p className="text-xs text-muted-foreground">Produtos de lote entram aqui pelo botão "Lançar no estoque" dentro do lote. O cadastro aparece em todos os locais; o estoque só muda com entrada ou transferência. Produto inativo some da busca do PDV, mas continua nos relatórios.</p>
 
       <Card className="p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -230,7 +264,7 @@ function CadastroProdutos() {
             {([["ativos", "Ativos"], ["inativos", "Inativos"], ["todos", "Todos"]] as const).map(([id, nome]) => (
               <button key={id} onClick={() => { setSituacao(id); if (id !== "ativos") setSoComEstoque(false); }}
                 className={cn("rounded px-2.5 py-1 text-xs font-semibold", situacao === id ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>
-                {nome} ({(produtos ?? []).filter((p) => id === "todos" || p.ativo === (id === "ativos")).length})
+                {nome} ({todos.filter((p) => id === "todos" || p.ativo === (id === "ativos")).length})
               </button>
             ))}
           </div>
@@ -246,8 +280,8 @@ function CadastroProdutos() {
               <thead className="text-left text-muted-foreground">
                 <tr className="border-b">
                   <th className="py-2 pr-2 w-8">
-                    <input type="checkbox" className="size-4 accent-primary" checked={visiveis.length > 0 && visiveis.every((p) => selecionados.has(p.id))}
-                      onChange={(e) => setSelecionados(e.target.checked ? new Set(visiveis.map((p) => p.id)) : new Set())} />
+                    <input type="checkbox" className="size-4 accent-primary" checked={visiveis.some((p) => !p.outros) && visiveis.every((p) => p.outros || selecionados.has(p.id))}
+                      onChange={(e) => setSelecionados(e.target.checked ? new Set(visiveis.filter((p) => !p.outros).map((p) => p.id)) : new Set())} />
                   </th>
                   <th className="py-2 pr-2">Produto</th>
                   {!filtroLoja && <th className="py-2 pr-2">Loja</th>}
@@ -261,7 +295,7 @@ function CadastroProdutos() {
                 {visiveis.slice(0, 500).map((p) => (
                   <tr key={p.id} className={cn("border-b last:border-0", !p.ativo && "opacity-60")}>
                     <td className="py-2 pr-2">
-                      <input type="checkbox" className="size-4 accent-primary" checked={selecionados.has(p.id)}
+                      <input type="checkbox" className="size-4 accent-primary" checked={selecionados.has(p.id)} disabled={!!p.outros} title={p.outros ? "Sem estoque neste local" : undefined}
                         onChange={() => setSelecionados((s) => { const n = new Set(s); n.has(p.id) ? n.delete(p.id) : n.add(p.id); return n; })} />
                     </td>
                     <td className="py-2 pr-2">
@@ -270,25 +304,26 @@ function CadastroProdutos() {
                         <div>
                           <div className="font-medium leading-snug">{p.titulo}{!p.ativo && <span className="ml-1.5 rounded bg-destructive/15 px-1.5 py-0.5 text-[10px] font-bold text-destructive">INATIVO</span>}</div>
                           <div className="text-xs text-muted-foreground">{p.sku}{p.codigo_barras ? ` · ${p.codigo_barras}` : ""} · grade {p.grade}</div>
+                          {p.outros && <div className="text-xs font-medium text-primary">{textoOutros(p.outros)}</div>}
                         </div>
                       </div>
                     </td>
                     {!filtroLoja && <td className="py-2 pr-2 text-xs">{nomeLoja(p.loja_id)}</td>}
                     <td className="py-2 pr-2 text-right font-semibold">
-                      <button type="button" onClick={() => setEstoque(p)} title="Ver e mexer no estoque" className={cn("rounded px-1 hover:bg-muted hover:underline", Number(p.estoque_atual) <= 0 && "text-destructive")}>
+                      <button type="button" onClick={() => comFicha(p, setEstoque)} title="Ver e mexer no estoque" className={cn("rounded px-1 hover:bg-muted hover:underline", Number(p.estoque_atual) <= 0 && "text-destructive")}>
                         {Number(p.estoque_atual).toLocaleString("pt-BR", { maximumFractionDigits: 3 })}
                       </button>
                     </td>
                     <td className="py-2 pr-2 text-right whitespace-nowrap">{fmtBRL(Number(p.preco_venda))}</td>
                     {verCusto && <td className="py-2 pr-2 text-right whitespace-nowrap text-muted-foreground">{p.custo_unit != null ? fmtBRL(Number(p.custo_unit)) : "—"}</td>}
                     <td className="py-2 whitespace-nowrap">
-                      <Button size="icon" variant="ghost" title="Estoque: histórico, entrada, balanço, transferir e perda" onClick={() => setEstoque(p)}><Boxes /></Button>
-                      {podeEstoque && <Button size="icon" variant="ghost" title="Editar produto (nome, código, grade, preço, custo)" onClick={() => setEditando(p)}><Pencil /></Button>}
-                      {podeEstoque && <Button size="icon" variant="ghost" title={p.ncm ? `NCM ${p.ncm}` : "Dados fiscais (sem NCM)"} onClick={() => setFiscal(p)}><FileText className={p.ncm ? "" : "text-warning"} /></Button>}
-                      {podeInativar && (p.ativo
+                      <Button size="icon" variant="ghost" title="Estoque: histórico, entrada, balanço, transferir e perda" disabled={abrindo === p.id} onClick={() => comFicha(p, setEstoque)}>{abrindo === p.id ? <Loader2 className="animate-spin" /> : <Boxes />}</Button>
+                      {podeEstoque && <Button size="icon" variant="ghost" title="Editar produto (nome, código, grade, preço, custo)" onClick={() => comFicha(p, setEditando)}><Pencil /></Button>}
+                      {podeEstoque && !p.outros && <Button size="icon" variant="ghost" title={p.ncm ? `NCM ${p.ncm}` : "Dados fiscais (sem NCM)"} onClick={() => setFiscal(p)}><FileText className={p.ncm ? "" : "text-warning"} /></Button>}
+                      {podeInativar && !p.outros && (p.ativo
                         ? <Button size="icon" variant="ghost" title="Inativar produto" onClick={() => mudarAtivo(p, false)}><EyeOff /></Button>
                         : <Button size="icon" variant="ghost" title="Reativar produto" onClick={() => mudarAtivo(p, true)}><Eye /></Button>)}
-                      {podeExcluir && (excluiveis.has(p.id)
+                      {podeExcluir && !p.outros && (excluiveis.has(p.id)
                         ? <Button size="icon" variant="ghost" title="Excluir produto (nunca teve movimento)" onClick={() => setExcluindo(p)}><Trash2 className="text-destructive" /></Button>
                         : <Button size="icon" variant="ghost" title="Não pode excluir, já tem histórico. Use Inativar." disabled><Trash2 /></Button>)}
                     </td>
@@ -366,7 +401,7 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
   function usarML(c: Candidato | null) {
     setMl(c);
     if (!c) return;
-    setTitulo(c.titulo);
+    setTitulo(limparNomeProduto(c.titulo));
     if (c.preco != null) setPreco(String(c.preco).replace(".", ","));
     if (c.gtin && !ean) setEan(c.gtin.replace(/\D/g, ""));
   }
@@ -441,7 +476,7 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
     if (new Set(nomes).size < nomes.length) return toast.error("Tem duas variações iguais. Mude o número/cor de uma delas.");
     setSalvando(true);
     const { data, error } = await supabase.rpc("criar_produto_variacoes", {
-      _loja_id: lojaId, _nome: titulo, _categoria: categoria, _preco: lerNumero(preco),
+      _loja_id: lojaId, _nome: limparNomeProduto(titulo), _categoria: categoria, _preco: lerNumero(preco),
       _variacoes: variacoes.map((v) => ({ atributos: v.atributos, quantidade: lerNumero(v.quantidade) ?? 0, codigo_barras: v.codigo_barras || null })),
       _custo: custo ? lerNumero(custo) : null, _grade: grade, _marca: ml?.marca ?? null, _foto_url: ml?.foto ?? null, _ml_link: ml?.link ?? null,
       _preco_de: ml?.preco_original != null && ml.preco_original > (ml.preco ?? 0) ? ml.preco_original : null,
@@ -462,7 +497,7 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
     if (parecidos.length && !confirmoOutro) return toast.error("Existe produto parecido. Dê entrada nele ou diga por que é outro produto.");
     setSalvando(true);
     const { error } = await supabase.rpc("criar_produto", {
-      _loja_id: lojaId, _titulo: titulo, _preco: lerNumero(preco), _quantidade: lerNumero(qtd) ?? 0,
+      _loja_id: lojaId, _titulo: limparNomeProduto(titulo), _preco: lerNumero(preco), _quantidade: lerNumero(qtd) ?? 0,
       _codigo_barras: ean || null, _categoria: categoria, _custo: custo ? lerNumero(custo) : null, _grade: grade,
       _forma: "avulso", _marca: ml?.marca ?? null, _foto_url: ml?.foto ?? null, _ml_link: ml?.link ?? null,
       _preco_de: ml?.preco_original != null && ml.preco_original > (ml.preco ?? 0) ? ml.preco_original : null,
@@ -483,7 +518,7 @@ function NovoProdutoDialog({ lojaId, onClose, onFeito }: { lojaId?: string; onCl
         </DialogHeader>
         <div className="space-y-3">
           <BuscaMLAvulso escolhido={ml} onEscolher={usarML} />
-          <div><Label>Nome{comVariacoes && <span className="text-xs font-normal text-muted-foreground"> (sem {campos.map((c) => c.nome.toLowerCase()).join("/")}: isso vai nas variações)</span>}</Label><Input value={titulo} onChange={(e) => setTitulo(e.target.value)} /></div>
+          <div><Label>Nome{comVariacoes && <span className="text-xs font-normal text-muted-foreground"> (sem {campos.map((c) => c.nome.toLowerCase()).join("/")}: isso vai nas variações)</span>}</Label><Input value={titulo} onChange={(e) => setTitulo(e.target.value)} onBlur={() => setTitulo(limparNomeProduto(titulo))} /></div>
           <div>
             <Label>Categoria <span className="text-destructive">*</span></Label>
             <select value={categoria} onChange={(e) => setCategoria(e.target.value)} className={cn("h-9 w-full rounded-md border bg-background px-2 text-sm", !categoria && "border-destructive/60")}>
@@ -621,7 +656,7 @@ function EditarProdutoDialog({ produto, outros, podePreco, verCusto, onClose, on
     const p = lerNumero(preco);
     if (p == null || p < 0) return toast.error("Preço inválido.");
     const patch: Record<string, unknown> = {
-      titulo: titulo.trim(),
+      titulo: limparNomeProduto(titulo),
       codigo_barras: ean.replace(/\D/g, "") || null,
       grade,
     };
@@ -664,10 +699,10 @@ function EditarProdutoDialog({ produto, outros, podePreco, verCusto, onClose, on
           {buscarML && (
             <div className="space-y-1">
               <BuscaMLAvulso escolhido={ml} onEscolher={usarML} />
-              {ml && ml.titulo !== titulo && <Button type="button" size="sm" variant="link" className="h-auto p-0 text-xs" onClick={() => setTitulo(ml.titulo)}>Usar o nome do anúncio</Button>}
+              {ml && ml.titulo !== titulo && <Button type="button" size="sm" variant="link" className="h-auto p-0 text-xs" onClick={() => setTitulo(limparNomeProduto(ml.titulo))}>Usar o nome do anúncio</Button>}
             </div>
           )}
-          <div><Label>Nome</Label><Input value={titulo} onChange={(e) => setTitulo(e.target.value)} autoFocus /></div>
+          <div><Label>Nome</Label><Input value={titulo} onChange={(e) => setTitulo(e.target.value)} onBlur={() => setTitulo(limparNomeProduto(titulo))} autoFocus /></div>
           <div className="grid grid-cols-2 gap-2">
             <div className="col-span-2">
               <Label>Categoria</Label>
